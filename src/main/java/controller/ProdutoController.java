@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+/** Recebe consultas e alterações de produtos, embalagens e movimentações do estoque. */
 @RestController
 @RequestMapping("/api")
 public class ProdutoController {
@@ -241,6 +242,7 @@ public class ProdutoController {
         }
     }
 
+    /** Consulta o registro de estoque associado ao produto informado. */
     @GetMapping("/produtos/{id}/estoque")
     public ResponseEntity<?> obterEstoqueDecimal(@PathVariable int id,
                                                  @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {

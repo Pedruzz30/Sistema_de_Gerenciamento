@@ -14,6 +14,7 @@ import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
 import java.util.Objects;
 
+/** Identifica uma operação por filial e chave, registrando o estado de processamento e o recurso resultante. */
 @Entity
 @Table(
         name = "registros_idempotencia",
@@ -152,6 +153,7 @@ private RegistroIdempotencia(long id,
         this.status = StatusRegistroIdempotencia.CONCLUIDA;
     }
 
+    /** Verifica se uma nova tentativa usa os mesmos dados da operação original. */
     public boolean mesmoPayload(String outroHash) {
         return payloadHash.equals(outroHash);
     }

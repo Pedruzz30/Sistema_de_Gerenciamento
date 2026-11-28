@@ -59,6 +59,7 @@ public class PdvCadastroController {
         return ResponseEntity.ok(ProdutoRevendaController.RevendaResponse.from(resultado));
     }
 
+    /** Solicita o vínculo de um código de venda a um produto existente. */
     @PostMapping("/codigo")
     public ResponseEntity<ProdutoRevendaController.CodigoResponse> vincularCodigo(
             @RequestBody VincularCodigoRequest request,

@@ -37,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/** Exercita entradas, custos, estornos e proteção contra processamento duplicado de compras. */
 class CompraEstoqueServiceTest {
 
     private InMemoryProdutoRepository produtoRepository;

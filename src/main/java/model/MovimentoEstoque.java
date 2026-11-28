@@ -18,6 +18,7 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.Objects;
 
+/** Histórico de entradas, saídas e estornos, com origem, responsável e valores antes e depois da operação. */
 @Entity
 @Table(name = "movimentos_estoque_decimal")
 public class MovimentoEstoque {

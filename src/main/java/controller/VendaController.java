@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+/** Expõe o ciclo de vida das vendas: rascunho, itens, descontos, finalização e cancelamento. */
 @RestController
 @RequestMapping("/api/vendas")
 public class VendaController {
@@ -189,6 +190,7 @@ public class VendaController {
         return ResponseEntity.noContent().build();
     }
 
+    /** Encaminha a confirmação da venda ao serviço que processa estoque, custos e pagamentos. */
     @PostMapping("/{id}/finalizar")
     public ResponseEntity<VendaResponse> finalizar(
             @PathVariable long id,
@@ -262,6 +264,7 @@ public class VendaController {
         return ResponseEntity.ok(response(venda, usuario));
     }
 
+    /** Solicita o estorno de um item já vendido, sem cancelar automaticamente os demais. */
     @PostMapping("/{id}/itens/{itemId}/cancelar")
     public ResponseEntity<VendaResponse> cancelarItem(
             @PathVariable long id,
