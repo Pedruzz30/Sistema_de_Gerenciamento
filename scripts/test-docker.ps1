@@ -1,5 +1,5 @@
-# Runs Maven tests only against the disposable stockos_test database on local
-# Docker PostgreSQL. This script never uses DB_URL or Supabase credentials.
+# Executa os testes em um banco PostgreSQL Docker novo por execução.
+# Nunca usa DB_URL ou credenciais Supabase.
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $keys = @("STOCKOS_TEST_DB_URL", "STOCKOS_TEST_DB_USERNAME", "STOCKOS_TEST_DB_PASSWORD")
@@ -47,9 +47,9 @@ finally {
             if ($LASTEXITCODE -ne 0) { Write-Warning "Banco temporario preservado para limpeza manual: $testDatabase" }
         }
     } finally {
-    foreach ($key in $keys) {
-        [Environment]::SetEnvironmentVariable($key, $old[$key], "Process")
-    }
-    Pop-Location
+        foreach ($key in $keys) {
+            [Environment]::SetEnvironmentVariable($key, $old[$key], "Process")
+        }
+        Pop-Location
     }
 }

@@ -8,6 +8,8 @@ on:
       - 'preview-source/**'
       - 'scripts/build-preview.mjs'
       - 'scripts/check-preview.mjs'
+      - 'scripts/preview-workspace.mjs'
+      - 'scripts/test-*.mjs'
       - 'package.json'
       - '.github/workflows/stockos-preview-regression.yml'
   workflow_dispatch:
@@ -28,3 +30,18 @@ jobs:
           name: stockos-unified-preview
           path: dist-preview
           retention-days: 7
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Regression on Windows with CRLF
+        run: |
+          node -e "const fs=require('node:fs');const p='src/main/resources/static/js/comandas.js';fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace(/\r?\n/g,'\r\n'))"
+          node scripts/test-shell-redesign.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/test-preview-workspace.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/test-local-preview.mjs
