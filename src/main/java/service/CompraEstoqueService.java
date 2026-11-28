@@ -30,6 +30,7 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 
+/** Gerencia compras de fornecedores e confirma a entrada dos produtos no estoque. */
 @Transactional(readOnly = true)
 public class CompraEstoqueService {
 
@@ -171,9 +172,11 @@ public CompraEstoque adicionarItem(Usuario usuario,
                                                       String motivo) {
         validarPermissaoEdicao(usuario);
         String chave = normalizarIdempotencyKey(idempotencyKey);
+        // Bloqueia a compra no banco para impedir duas confirmações simultâneas.
         CompraEstoque compra = bloquearCompraObrigatoria(compraId);
         String payloadHash = calcularPayloadHash(compra);
 
+        // Uma repetição da mesma requisição não deve lançar outra entrada no estoque.
         RegistroIdempotencia registro = registroIdempotenciaRepository
                 .buscar(FILIAL_PADRAO_ID, OPERACAO_CONFIRMAR_COMPRA, chave)
                 .orElse(null);
@@ -190,6 +193,7 @@ public CompraEstoque adicionarItem(Usuario usuario,
             throw new IllegalStateException("Nao e possivel confirmar compra sem itens.");
         }
 
+        // Usa uma ordem fixa de produtos para reduzir o risco de bloqueios concorrentes.
         List<ItemCompraEstoque> itensOrdenados = compra.getItens().stream()
                 .sorted(Comparator.comparingInt(item -> item.getProduto().getId()))
                 .toList();
@@ -200,6 +204,7 @@ public CompraEstoque adicionarItem(Usuario usuario,
             BigDecimal saldoAnterior = estoque.getQuantidadeAtual();
             BigDecimal custoMedioAnterior = estoque.getCustoMedio();
             BigDecimal valorEstoqueAnterior = estoque.valorEstoque();
+            // Atualiza o saldo na unidade base e recalcula o custo médio.
             estoque.aplicarEntrada(item.getQuantidadeBase(), item.getCustoUnitarioBase());
             BigDecimal saldoPosterior = estoque.getQuantidadeAtual();
             BigDecimal custoMedioPosterior = estoque.getCustoMedio();
@@ -207,6 +212,7 @@ public CompraEstoque adicionarItem(Usuario usuario,
             estoqueProdutoRepository.salvar(estoque);
             espelharNoLegado(estoque);
 
+            // Guarda os saldos e custos antes e depois da entrada para auditoria.
             movimentoEstoqueRepository.salvar(new MovimentoEstoque(
                     0,
                     FILIAL_PADRAO_ID,
@@ -231,6 +237,7 @@ public CompraEstoque adicionarItem(Usuario usuario,
             ));
         }
 
+        // Só conclui a compra e a chave de idempotência após lançar todas as entradas.
         compra.confirmar(usuario != null ? usuario.getRu() : null, chave, payloadHash);
         compra = compraEstoqueRepository.salvar(compra);
         registro.concluir(compra.getId());

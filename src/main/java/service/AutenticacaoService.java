@@ -76,6 +76,7 @@ public class AutenticacaoService {
         for (Usuario candidato : candidatos) {
             if (senhaService.confere(senha, candidato.getSenhaInterna())) {
                 limite.registrarSucesso(chave);
+                // Migra a senha antiga para hash e exige a troca após o login.
                 if (!senhaService.ehHash(candidato.getSenhaInterna())) {
                     candidato.definirSenha(senhaService.gerarHash(senha), true);
                     candidato = usuarioRepository.salvar(candidato);
@@ -87,6 +88,7 @@ public class AutenticacaoService {
         return Optional.empty();
     }
 
+    /** Confere a senha atual e salva a nova senha como hash, retirando a condição provisória. */
     @Transactional
     public Usuario trocarSenha(Usuario usuario, String senhaAtual, String novaSenha) {
         String chave = "senha:" + usuario.getRu();
@@ -160,6 +162,7 @@ public class AutenticacaoService {
         String temporaria = SenhaService.gerarTemporaria();
         alvo.definirSenha(senhaService.gerarHash(temporaria), true);
         Usuario salvo = usuarioRepository.salvar(alvo);
+        // Libera os bloqueios de tentativa anteriores para permitir o acesso com a nova senha.
         limite.liberar("login:" + salvo.getNome().trim().toLowerCase(Locale.ROOT) + "|"
                 + salvo.getSobrenome().trim().toLowerCase(Locale.ROOT));
         limite.liberar("senha:" + salvo.getRu());

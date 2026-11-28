@@ -38,6 +38,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/** Cancela vendas ou itens e registra os estornos correspondentes no estoque e no caixa. */
 @Transactional(readOnly = true)
 public class CancelamentoVendaService {
 
@@ -113,6 +114,7 @@ public class CancelamentoVendaService {
     @Transactional
     public Venda cancelarVenda(Usuario operador, Usuario autorizador, long vendaId, String motivo,
                                String idempotencyKey, model.FormaPagamento formaEstorno) {
+        // Identifica quem responde pela autorização, mantendo o operador do caixa separado.
         Usuario usuario = responsavelPeloCancelamento(operador, autorizador);
         validarMotivo(motivo);
         String chave = normalizarIdempotencyKey(idempotencyKey, "cancelar venda");
@@ -138,6 +140,7 @@ public class CancelamentoVendaService {
         if (itensAtivos.isEmpty()) {
             throw new ErroNegocioException("VENDA_JA_CANCELADA", "Venda nao possui itens ativos para cancelar.");
         }
+        // Estorna somente os itens ainda ativos, sem repetir cancelamentos anteriores.
         ResultadoCancelamento resultado = cancelarItensAtivos(venda, itensAtivos, usuario, motivo, chave);
         venda.cancelar(usuario == null ? null : usuario.getRu(), motivo);
         venda = vendaRepository.salvar(venda);
@@ -196,6 +199,7 @@ public class CancelamentoVendaService {
 
         VendaItem item = itemRepository.buscarPorId(itemId)
                 .orElseThrow(() -> new ErroNegocioException("ITEM_VENDA_NAO_ENCONTRADO", "Item da venda nao encontrado."));
+        // Impede cancelar um item pertencente a outra venda.
         if (item.getVenda().getId() != venda.getId()) {
             throw new ErroNegocioException("ITEM_VENDA_NAO_ENCONTRADO", "Item nao pertence a venda informada.");
         }
@@ -205,6 +209,7 @@ public class CancelamentoVendaService {
 
         ResultadoCancelamento resultado = cancelarItensAtivos(venda, List.of(item), usuario, motivo, chave);
 
+        // Define se a venda inteira foi cancelada ou se ainda possui itens ativos.
         List<VendaItem> ativosRestantes = itemRepository.listarAtivosPorVenda(venda.getId()).stream()
                 .filter(ativo -> ativo.getId() != item.getId())
                 .toList();
