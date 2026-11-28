@@ -5,6 +5,7 @@
 
 /* ---------- LAYOUT PRINCIPAL ---------- */
 
+/* Grade principal: posiciona o menu lateral, a barra superior e a área de conteúdo. */
 .app {
   display: grid;
   grid-template-columns: var(--sidebar-w, 260px) minmax(0, 1fr);

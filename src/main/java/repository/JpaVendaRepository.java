@@ -14,6 +14,7 @@ import java.util.Optional;
 
 public interface JpaVendaRepository extends JpaRepository<Venda, Long> {
 
+    // Bloqueia a venda durante operações que alteram seu estado, como finalizar ou cancelar.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select v from Venda v where v.id = :id")
     Optional<Venda> findByIdForUpdate(@Param("id") long id);

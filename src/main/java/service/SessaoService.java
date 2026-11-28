@@ -71,10 +71,12 @@ public class SessaoService {
         LocalDateTime expiraEm = agora.plus(duracao);
         sessaoRepository.removerExpiradas(agora);
         String token = gerarToken();
+        // Persiste apenas o hash; o token original será entregue ao cliente.
         sessaoRepository.salvar(new SessaoUsuario(hash(token), usuario, agora, expiraEm));
         return token;
     }
 
+    /** Recupera a sessão somente se o token for válido, a sessão estiver vigente e o usuário estiver ativo. */
     @Transactional(readOnly = true)
     public Optional<SessaoUsuario> resolver(String token) {
         if (!tokenValido(token)) {
@@ -89,6 +91,7 @@ public class SessaoService {
                 });
     }
 
+    /** Encerra a sessão associada ao token apresentado no logout. */
     @Transactional
     public void encerrar(String token) {
         if (!tokenValido(token)) {

@@ -16,6 +16,7 @@ import repository.InMemoryProdutoRepository;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+/** Verifica cadastro de produtos, movimentações, níveis de estoque e permissões. */
 class EstoqueServiceTest {
 
     private EstoqueService service;

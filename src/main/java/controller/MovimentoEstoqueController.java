@@ -21,6 +21,7 @@ import java.math.BigDecimal;
 import java.util.Map;
 import java.util.List;
 
+/** Permite consultar o histórico de movimentos de estoque e solicitar estornos. */
 @RestController
 @RequestMapping("/api/movimentos-estoque")
 public class MovimentoEstoqueController {
@@ -50,6 +51,7 @@ public class MovimentoEstoqueController {
                 .toList());
     }
 
+    /** Encaminha a reversão do movimento ao serviço responsável pela integridade dos saldos. */
     @PostMapping("/{id}/estornar")
     public ResponseEntity<?> estornar(@PathVariable long id,
                                       @RequestBody EstornoRequest request,

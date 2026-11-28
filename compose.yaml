@@ -11,9 +11,11 @@ services:
     # Only the local computer can reach this development database.
     ports:
       - "127.0.0.1:${STOCKOS_DB_PORT:-5433}:5432"
+    # Persiste os dados locais e inicializa o banco isolado de testes no primeiro uso.
     volumes:
       - stockos_postgres_data:/var/lib/postgresql/data
       - ./docker/postgres/01-create-test-db.sql:/docker-entrypoint-initdb.d/01-create-test-db.sql:ro
+    # Confirma que o PostgreSQL está pronto antes de iniciar serviços dependentes.
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U stockos_local -d stockos_dev"]
       interval: 5s

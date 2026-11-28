@@ -19,6 +19,7 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.Objects;
 
+/** Representa uma versão da receita, com rendimento, dados de preparo e estado de publicação. */
 @Entity
 @Table(
         name = "fichas_tecnicas_versoes",

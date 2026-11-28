@@ -69,17 +69,20 @@ public class SessaoFilter extends OncePerRequestFilter {
             return;
         }
 
+        // Quem usa senha provisória precisa trocá-la antes de acessar as demais APIs.
         boolean rotaDeAuth = dentroDe(caminho, "/api/auth");
         if (sessao.get().getUsuario().isSenhaProvisoria() && !rotaDeAuth) {
             recusar(response, HttpServletResponse.SC_FORBIDDEN, "SENHA_PROVISORIA",
                     "Crie uma senha nova para continuar.");
             return;
         }
+        // Sessões abertas por PIN têm acesso limitado às operações permitidas do PDV.
         if (sessao.get().isViaPin() && !permitidoPorPin(caminho, request.getMethod())) {
             recusar(response, HttpServletResponse.SC_FORBIDDEN, "ACESSO_RESTRITO_PIN",
                     "Quem entrou por PIN usa so o caixa. Entre com a senha para abrir esta area.");
             return;
         }
+        // Encaminha a identidade obtida da sessão, não a identidade enviada pelo navegador.
         chain.doFilter(new RequisicaoComUsuario(request, String.valueOf(sessao.get().getUsuario().getRu())), response);
     }
 

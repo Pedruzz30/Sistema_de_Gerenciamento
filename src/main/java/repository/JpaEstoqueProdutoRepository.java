@@ -16,6 +16,7 @@ public interface JpaEstoqueProdutoRepository extends JpaRepository<EstoqueProdut
     Optional<EstoqueProduto> findByFilialAndProduto(@Param("filialId") Long filialId,
                                                     @Param("produtoId") int produtoId);
 
+    // Busca saldos em lote, com produto e unidade base, evitando consultas individuais.
     @Query("""
             select e from EstoqueProduto e
             join fetch e.produto p
@@ -27,6 +28,7 @@ public interface JpaEstoqueProdutoRepository extends JpaRepository<EstoqueProdut
     List<EstoqueProduto> findByFilialAndProdutos(@Param("filialId") Long filialId,
                                                  @Param("produtoIds") List<Integer> produtoIds);
 
+    // Bloqueia o saldo do produto na filial enquanto a transação prepara a alteração.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from EstoqueProduto e where e.filialId = :filialId and e.produto.id = :produtoId")
     Optional<EstoqueProduto> findByFilialAndProdutoForUpdate(@Param("filialId") Long filialId,

@@ -12,6 +12,7 @@
    ROOT — DESIGN TOKENS
    ============================================ */
 
+/* Variáveis compartilhadas de cores, tipografia e espaçamento; mantenha os componentes ligados a estes tokens. */
 :root {
   color-scheme: dark;
 

@@ -22,6 +22,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+/** Atende as operações de caixa e as consultas de sessões, movimentações e indicadores. */
 @RestController
 @RequestMapping("/api/caixas")
 public class CaixaController {
@@ -245,6 +246,7 @@ static long contarVendas(List<MovimentacaoCaixa> vendas) {
         }
     }
 
+    /** Consulta os movimentos de uma sessão, em vez de usar apenas o número do caixa. */
     @GetMapping("/sessoes/{caixaId}/movimentacoes")
     public ResponseEntity<?> listarMovimentacoesDoCaixaPorId(@PathVariable long caixaId,
                                                              @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {

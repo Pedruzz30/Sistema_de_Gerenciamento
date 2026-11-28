@@ -248,6 +248,7 @@ public class ImportacaoNfeService {
                     Map.of("notaId", existente.get().getId()));
         }
 
+        // Associa as escolhas do operador às linhas da nota fiscal.
         Map<Integer, Decisao> porItem = new LinkedHashMap<>();
         if (decisoes != null) {
             for (Decisao decisao : decisoes) {
@@ -275,6 +276,7 @@ public class ImportacaoNfeService {
                 ignorados++;
                 continue;
             }
+            // Converte embalagens em unidades de estoque e calcula o custo de cada unidade.
             BigDecimal unidades = unidadesDoItem(item, decisao.unidadesPorEmbalagem());
             BigDecimal custoUnitario = item.custoTotal().divide(unidades, 2, RoundingMode.HALF_UP);
             if (custoUnitario.signum() <= 0) {
@@ -302,6 +304,7 @@ if (decisao.acao() == Acao.CRIAR) {
                     "Produto do item " + item.numero() + " nao encontrado."));
 }
 
+            // Atualiza os dados fiscais e guarda o vínculo para reconhecer o produto em futuras notas.
             produto.preencherDadosFiscais(item.ncm(), item.cest());
             produto = produtoRepository.salvar(produto);
             lembrarVinculo(fornecedor, item, produto, decisao.unidadesPorEmbalagem());
@@ -319,6 +322,7 @@ if (decisao.acao() == Acao.CRIAR) {
             throw new IllegalArgumentException("Nenhum item para dar entrada: todos foram ignorados.");
         }
 
+        // Cria a nota apenas depois de reunir os produtos selecionados para entrada.
         NotaFiscal nota = notaFiscalService.abrirNota(usuario, fornecedor);
         nota.registrarOrigemNfe(documento.chaveAcesso(), documento.numero(), documento.dataEmissao());
         nota = notaFiscalRepository.salvar(nota);
@@ -333,6 +337,7 @@ if (decisao.acao() == Acao.CRIAR) {
             totalUnidades += unidades;
             custoTotal = custoTotal.add(lancamento.custo);
         }
+        // A confirmação efetiva a entrada dos itens no estoque.
         notaFiscalService.confirmarNota(usuario, nota);
 
         logRepository.salvar(new LogAcao(

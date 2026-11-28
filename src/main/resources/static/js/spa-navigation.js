@@ -120,6 +120,7 @@
     }
   }
 
+  // Prepara a próxima tela antes de trocar o conteúdo visível.
   async function prepare(route) {
     if (pages.has(route)) return pages.get(route);
     // Hover prefetch and a quick click must share the same request.
@@ -170,6 +171,7 @@
     if (toggle) toggle.setAttribute('aria-expanded', 'false');
   }
 
+  // Exibe a tela preparada, mantendo a estrutura compartilhada da aplicação.
   function render(route, entry) {
     const previous = pages.get(active);
     const visible = locateVisibleParts();
@@ -228,6 +230,7 @@
     window.location.assign(href);
   }
 
+  // Coordena a navegação SPA e o histórico do navegador; rotas não suportadas usam navegação tradicional.
   async function navigate(href, mode = 'push') {
     const target = routeFromUrl(href);
     if (!target) return fallback(href);

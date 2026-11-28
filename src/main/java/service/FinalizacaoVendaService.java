@@ -42,6 +42,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.Objects;
 
+/** Confirma vendas, calcula seus custos, baixa o estoque e registra os pagamentos. */
 @Transactional(readOnly = true)
 public class FinalizacaoVendaService {
 
@@ -122,6 +123,7 @@ public class FinalizacaoVendaService {
                            List<IntegracaoCaixaLegadoService.PagamentoInput> pagamentos) {
         validarPermissaoVenda(usuario);
         String chave = normalizarIdempotencyKey(idempotencyKey);
+        // Bloqueia a venda durante a finalização para evitar processamento concorrente.
         Venda venda = vendaRepository.buscarPorIdComLock(vendaId)
                 .orElseThrow(() -> new ErroNegocioException("VENDA_NAO_ENCONTRADA", "Venda nao encontrada."));
         List<VendaItem> itens = vendaItemRepository.listarAtivosPorVenda(venda.getId());
@@ -136,6 +138,7 @@ public class FinalizacaoVendaService {
                 numeroCaixaLegado
         );
 
+        // Reaproveita o resultado de uma requisição repetida em vez de baixar o estoque novamente.
         RegistroIdempotencia registroExistente = idempotenciaRepository
                 .buscar(venda.getFilialId(), OPERACAO_FINALIZAR_VENDA, chave)
                 .orElse(null);
@@ -154,6 +157,7 @@ public class FinalizacaoVendaService {
             throw new ErroNegocioException("VENDA_SEM_ITENS", "Venda precisa de pelo menos um item ativo.");
         }
 
+        // Monta a composição atual dos itens e reúne o consumo de cada produto.
         long inicioCalculo = System.nanoTime();
         List<MontagemComposicaoVendaService.ItemMontado> montados = itens.stream()
                 .map(montagemService::montar)
@@ -161,6 +165,7 @@ public class FinalizacaoVendaService {
         validarRascunhoContraEstadoAtual(montados);
         Map<Integer, BigDecimal> quantidadePorProduto = consolidarQuantidades(montados);
         long inicioLock = System.nanoTime();
+        // Bloqueia os saldos da filial antes de validar e efetuar as baixas.
         Map<Integer, EstoqueProduto> estoques = bloquearEstoques(venda.getFilialId(), quantidadePorProduto);
         long fimLock = System.nanoTime();
         validarEstoques(quantidadePorProduto, estoques);
@@ -173,6 +178,7 @@ public class FinalizacaoVendaService {
                 (fimLock - inicioLock) / 1_000_000
         );
 
+        // Registra o consumo e o custo de cada item para preservar o histórico da venda.
         List<VendaItemConsumo> consumos = new ArrayList<>();
         Map<Long, BigDecimal> custoTotalPorItem = new LinkedHashMap<>();
         Map<Long, Map<Long, BigDecimal>> custoTotalPorPartePorItem = new LinkedHashMap<>();
@@ -198,6 +204,7 @@ public class FinalizacaoVendaService {
             montadoPorItem.put(montado.item().getId(), montado);
         }
 
+        // Efetua as saídas consolidadas por produto; os consumos serão vinculados a elas.
         Map<Integer, MovimentoEstoque> movimentosPorProduto = criarMovimentosSaida(
                 venda,
                 quantidadePorProduto,
@@ -206,6 +213,7 @@ public class FinalizacaoVendaService {
                 usuario
         );
 
+        // Soma preços, descontos, acréscimos, custos e margens dos itens da venda.
         BigDecimal subtotal = dinheiro(BigDecimal.ZERO);
 BigDecimal descontoTotal = dinheiro(BigDecimal.ZERO);
 BigDecimal acrescimoTotal = dinheiro(BigDecimal.ZERO);
@@ -254,6 +262,7 @@ for (VendaItem item : itens) {
             margemTotalVenda = margemTotalVenda.add(margemItem).setScale(ESCALA_DINHEIRO, RoundingMode.HALF_UP);
         }
 
+        // Vincula cada consumo ao movimento de saída para rastrear futuras devoluções.
         for (VendaItemConsumo consumo : consumos) {
             MovimentoEstoque movimento = movimentosPorProduto.get(consumo.getProduto().getId());
             consumo.vincularMovimento(movimento);
@@ -274,6 +283,7 @@ for (VendaItem item : itens) {
                 usuario == null ? null : usuario.getRu()
         );
         venda = vendaRepository.salvar(venda);
+        // Registra a venda e seus pagamentos no fluxo de caixa existente.
         integracaoCaixaLegadoService.registrarPagamentosEVenda(usuario, venda, valorTotal, numeroCaixaLegado, pagamentos);
         registro.concluir(venda.getId());
         idempotenciaRepository.salvar(registro);

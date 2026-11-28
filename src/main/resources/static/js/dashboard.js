@@ -759,6 +759,7 @@ function referenceSeries(node, rows, compare, isCurrent=()=>true) {
     catch(error){Chart.getChart?.(canvas)?.destroy();plot.replaceChildren(fallback);console.warn('StockOS: gráfico local mantido',error);}
   }).catch(error=>console.warn('StockOS: gráfico local mantido',error));
 }
+// Organiza os indicadores e gráficos do painel a partir dos dados carregados.
 function renderReferenceDashboard(produtos, caixas, metricas, pedir, version) {
   const chartPanel=document.getElementById('stockos-reference-sales');
   const rankPanel=document.getElementById('stockos-daily-ranking');
@@ -943,6 +944,7 @@ function renderReferenceRanking(panel,report) {
   render(selected?.dataset.stockosRankOrder||'quantity');
 }
 
+// Carrega os dados do relatório para atualizar a visão de desempenho.
 async function carregarRelatorioDashboard(pedir, version) {
   const movements = document.getElementById('section-movimentacoes');
   const alerts = document.getElementById('section-alertas');
@@ -1451,6 +1453,7 @@ const CHART_JS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/char
 let chartJsPromise = null;
 let rentabilidadePromise = null;
 
+// Carrega a biblioteca de gráficos apenas quando necessária.
 function carregarChartJsSobDemanda() {
   if (typeof Chart !== 'undefined') return Promise.resolve();
   if (chartJsPromise) return chartJsPromise;

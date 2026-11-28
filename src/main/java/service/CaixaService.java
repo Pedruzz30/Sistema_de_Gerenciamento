@@ -45,6 +45,7 @@ public class CaixaService {
         this.cardapioService = cardapioService;
     }
 
+    /** Inicia uma sessão de caixa associada ao operador e ao saldo inicial. */
     @Transactional
     public Caixa abrirCaixa(Usuario operador, int numeroCaixa, double saldoInicial) {
         validarPermissao(operador, Permissao.VER_VENDAS);
@@ -372,6 +373,7 @@ public class CaixaService {
         return buscarCaixaPorIdOuLancar(caixaId);
     }
 
+    /** Consulta as movimentações pela identidade da sessão, distinguindo reaberturas do mesmo caixa. */
     public List<MovimentacaoCaixa> listarMovimentacoesPorCaixaId(long caixaId) {
         return buscarCaixaPorIdOuLancar(caixaId).getMovimentacoes();
     }

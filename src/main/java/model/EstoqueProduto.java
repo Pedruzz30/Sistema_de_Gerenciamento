@@ -20,6 +20,7 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.Objects;
 
+/** Representa o saldo decimal e o custo médio de um produto em uma filial. */
 @Entity
 @Table(
         name = "estoques_produto",
@@ -109,6 +110,7 @@ public class EstoqueProduto {
         return quantidadeAtual.multiply(custoMedio).setScale(ESCALA_VALOR, RoundingMode.HALF_UP);
     }
 
+    /** Incorpora uma entrada ao saldo atual considerando a quantidade e o custo na unidade base. */
     public void aplicarEntrada(BigDecimal quantidadeEntradaBase, BigDecimal custoUnitarioBase) {
         BigDecimal quantidadeEntrada = normalizarQuantidadeMovimento(quantidadeEntradaBase);
         validar(custoUnitarioBase != null && custoUnitarioBase.compareTo(BigDecimal.ZERO) >= 0,

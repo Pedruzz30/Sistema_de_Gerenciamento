@@ -4,6 +4,7 @@
 const AUDIT_LIMIT=2000;
 const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const pad=v=>String(v).padStart(2,'0');
+// Interpreta datas dos registros de auditoria em formatos aceitos pela interface.
 function auditDate(value){
   if(typeof value!=='string')return null;
   const br=value.match(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2}):(\d{2})$/);
@@ -21,6 +22,7 @@ function auditAction(code){
   const labels={CAIXA_ABERTO:'Caixa aberto',CAIXA_FECHADO:'Caixa fechado',NOTA_CONFIRMADA:'Nota confirmada',ESTOQUE_CONFERIDO:'Estoque conferido',VENDA_REGISTRADA:'Venda registrada',MUDAR_CLASSE_FUNCIONARIO:'Alteração de classe',DESATIVAR_FUNCIONARIO:'Desativação de funcionário',LOGIN_SUCESSO:'Login bem-sucedido',LOGIN_FALHA:'Falha de login'};
   return Object.prototype.hasOwnProperty.call(labels,code)?labels[code]:code?code.replace(/_/g,' ').toLowerCase().replace(/^./,v=>v.toUpperCase()):'Ação não informada';
 }
+// Prepara os registros de auditoria para consulta, filtros e paginação.
 function auditModel(records,filters={},page=1,size=15){
   if(!Array.isArray(records))return null;
   const all=records.map((v,index)=>({index,id:String(v.id??''),ru:v.usuarioRu!=null?String(v.usuarioRu):null,action:String(v.acao??''),description:String(v.descricao??''),rawDate:String(v.dataHora??''),date:auditDate(v.dataHora)}));

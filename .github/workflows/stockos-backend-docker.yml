@@ -30,6 +30,7 @@ on:
 permissions:
   contents: read
 
+# Verificações automatizadas do backend e do ambiente Docker para alterações relevantes.
 jobs:
   tests:
     runs-on: ubuntu-latest

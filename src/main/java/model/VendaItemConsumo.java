@@ -18,6 +18,7 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.Objects;
 
+/** Guarda a quantidade e o custo dos produtos efetivamente consumidos por um item da venda. */
 @Entity
 @Table(name = "venda_item_consumos")
 public class VendaItemConsumo {

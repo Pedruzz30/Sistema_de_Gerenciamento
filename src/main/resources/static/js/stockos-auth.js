@@ -14,6 +14,7 @@
   function config() { return readJson(CONFIG_KEY); }
   function isSupabase() { return !window.STOCKOS_PREVIEW && sessionStorage.getItem(MODE_KEY) === 'supabase'; }
 
+  // Descobre a configuração de autenticação disponibilizada pela API.
   async function discover() {
     // The mock preview has no live Java backend; it may omit /api/auth/config.
     const response = await fetch('/api/auth/config', { cache: 'no-store' });
@@ -72,6 +73,7 @@
     return getAccessToken();
   }
 
+  // Obtém o token de acesso da sessão, renovando-o quando necessário.
   async function getAccessToken() {
     if (!isSupabase()) return null;
     let session = readJson(SESSION_KEY);

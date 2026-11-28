@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Optional;
 
+/** Expõe o cadastro de fornecedores, vínculos com produtos e alterações de status. */
 @RestController
 @RequestMapping("/api/fornecedores")
 public class FornecedorController {

@@ -16,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/** Consulta o histórico de movimentações e executa estornos de estoque. */
 @Transactional(readOnly = true)
 public class MovimentoEstoqueService {
 

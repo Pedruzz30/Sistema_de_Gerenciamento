@@ -175,6 +175,7 @@ function supplierCnpjValid(digits){
 function supplierFormatCnpj(digits){
   return /^\d{14}$/.test(digits)?digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5'):digits;
 }
+// Valida os dados do cadastro de fornecedor antes de enviá-los à API.
 function supplierCreateModel(name,cnpj,phone,records=[]){
   const nome=String(name??'').trim(),raw=String(cnpj??'').trim(),telefone=String(phone??'').trim();
   const digits=supplierCnpjDigits(raw);

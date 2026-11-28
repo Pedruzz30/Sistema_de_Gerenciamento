@@ -16,6 +16,7 @@ async function stockOSMount_notas() {
 }
 
 const NOTE_LIST_STATUS=['PENDENTE','CONFIRMADA','PAGA','CANCELADA'];
+// Prepara a lista de notas conforme filtros e paginação.
 function noteListModel(records,filters={},page=1,pageSize=10){
   if(!Array.isArray(records))return null;
   const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
@@ -291,6 +292,7 @@ function bindNoteItemComposer(){
   document.getElementById('note-item-reconcile').onclick=()=>void reconcileNoteItem();
 }
 
+// Reconcilia o estado do item com os dados disponíveis após a operação.
 async function reconcileNoteItem(){
   if(noteItemPending||!noteItemUncertain||!notaAtual||stepAtual!==2)return;
   const id=String(notaAtual.id),button=document.getElementById('note-item-reconcile');
@@ -692,6 +694,7 @@ function applyNoteFinal(note){
   else if(target===4)renderStep4();
   else renderNoteDone();
 }
+// Envia a ação da etapa final da nota ao servidor.
 async function mutateNoteFinal(step){
   if(noteFinalPending||noteFinalUncertain||noteListMutation||stepAtual!==step||!noteFinalValid(notaAtual,step))return;
   const check=document.getElementById(step===3?'s3-conferido':'s4-pago');
@@ -724,6 +727,7 @@ async function mutateNoteFinal(step){
     if(current())syncNoteFinalControls();
   }
 }
+// Consulta o estado da nota para reconciliar a interface com o resultado do servidor.
 async function reconcileNoteFinal(){
   if(noteFinalPending||!noteFinalUncertain||!notaAtual||![3,4].includes(stepAtual))return;
   const step=stepAtual,id=String(notaAtual.id),btn=document.getElementById('s'+step+'-consultar'),alert='alert-s'+step;

@@ -46,6 +46,7 @@ public class CozinhaController {
         return ResponseEntity.ok(cozinhaService.recentes());
     }
 
+    /** Solicita nova impressão de um pedido já registrado. */
     @PostMapping("/pedidos/{id}/reimprimir")
     public ResponseEntity<Void> reimprimir(@PathVariable long id,
                                            @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {

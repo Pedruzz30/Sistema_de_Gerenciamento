@@ -44,6 +44,7 @@ public class PdvTeclasController {
         return ResponseEntity.ok(teclasService.listar());
     }
 
+    /** Consulta as opções disponíveis para configurar as teclas rápidas do caixa. */
     @GetMapping("/opcoes")
     public ResponseEntity<List<TeclasRapidasService.Tecla>> opcoes(
             @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {

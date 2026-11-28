@@ -34,6 +34,7 @@ import service.SimulacaoPrecoFichaTecnicaService;
 import java.math.BigDecimal;
 import java.util.List;
 
+/** Gerencia receitas, versões e ingredientes que definem o consumo de estoque das variações. */
 @RestController
 @RequestMapping("/api")
 public class FichaTecnicaController {
@@ -146,6 +147,7 @@ public class FichaTecnicaController {
                 .body(versaoResponse(fichaTecnicaService.novaVersao(fichaId, usuario)));
     }
 
+    /** Encaminha a publicação da versão da receita ao serviço responsável. */
     @PostMapping("/fichas-tecnicas/{fichaId}/versoes/{versaoId}/publicar")
     public ResponseEntity<VersaoResponse> publicar(
             @PathVariable long fichaId,

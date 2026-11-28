@@ -40,6 +40,7 @@ public class ImportacaoNfeController {
         this.usuarioRepository = usuarioRepository;
     }
 
+    /** Analisa o XML antes da gravação definitiva para permitir a conferência dos itens. */
     @PostMapping("/previa")
     public ResponseEntity<PreviaResponse> previa(
             @RequestBody PreviaRequest request,

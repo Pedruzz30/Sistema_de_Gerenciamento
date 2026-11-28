@@ -19,6 +19,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
+/** Expõe as etapas de recebimento de notas, inclusão de itens, confirmação, pagamento e cancelamento. */
 @RestController
 @RequestMapping("/api/notas")
 public class NotaFiscalController {
@@ -173,6 +174,7 @@ public class NotaFiscalController {
         }
     }
 
+    /** Solicita a confirmação dos itens recebidos para efetivar sua entrada no estoque. */
     @PostMapping("/{id}/confirmar")
     public ResponseEntity<?> confirmarNota(@PathVariable long id,
                                            @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {
@@ -191,6 +193,7 @@ public class NotaFiscalController {
         }
     }
 
+    /** Registra a conclusão do pagamento da nota. */
     @PostMapping("/{id}/pagamento")
     public ResponseEntity<?> registrarPagamento(@PathVariable long id,
                                                 @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {

@@ -16,6 +16,7 @@ import service.CardapioService;
 import java.math.BigDecimal;
 import java.util.List;
 
+/** Fornece as categorias e os itens do cardápio para consulta pela interface de venda. */
 @RestController
 @RequestMapping("/api/cardapio")
 public class CardapioController {

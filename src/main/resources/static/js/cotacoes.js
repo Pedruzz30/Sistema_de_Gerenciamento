@@ -20,6 +20,7 @@ function formatarMes(v){
 const quoteMoney=n=>n==null?'—':n.toLocaleString('pt-BR',{style:'currency',currency:'BRL',maximumFractionDigits:2});
 const quotePercent=n=>n==null?'—':(n>0?'+':'')+n.toLocaleString('pt-BR',{maximumFractionDigits:2})+'%';
 const quoteInt=n=>n==null?'—':n.toLocaleString('pt-BR');
+// Prepara o relatório com busca, filtros de tendência, ordenação e paginação.
 function quoteReportModel(records,query='',trend='',sort='high',page=1){
   if(!Array.isArray(records))return null;
   const all=records.map(c=>({id:String(c.produtoId??''),name:String(c.produtoNome||'Produto não informado'),previous:quoteNumber(c.precoAnterior),current:quoteNumber(c.precoAtual),absolute:quoteNumber(c.variacaoAbsoluta),percent:quoteNumber(c.variacaoPercentual),trend:['SUBIU','CAIU','ESTAVEL'].includes(String(c.tendencia).toUpperCase())?String(c.tendencia).toUpperCase():'UNKNOWN'}));
@@ -41,6 +42,7 @@ function quoteProducts(records,query=''){
   const term=quoteNorm(query);
   return (Array.isArray(records)?records:[]).filter(p=>Number.isSafeInteger(Number(p.id))&&Number(p.id)>0&&quoteNorm([p.nome,p.id,p.codigoBarras].join(' ')).includes(term)).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR'));
 }
+// Organiza e valida os dados informados para registrar uma cotação.
 function quoteInput(product,month,price,qty){
   const id=quoteNumber(product),p=quoteNumber(price),q=quoteNumber(qty);
   if(!Number.isSafeInteger(id)||id<=0||id>2147483647||!quoteMonth(month)||p==null||p<=0||!Number.isSafeInteger(q)||q<=0||q>2147483647)return null;

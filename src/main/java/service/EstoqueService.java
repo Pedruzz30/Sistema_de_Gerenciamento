@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+/** Mantém o cadastro, os saldos e as movimentações do estoque, incluindo a compatibilidade com o modelo legado. */
 @Transactional(readOnly = true)
 public class EstoqueService {
 
@@ -273,6 +274,7 @@ public Pedido registrarMovimentacao(int idProduto,
         return sincronizador.saldoDisponivel(produto);
     }
 
+    /** Registra saídas dos produtos vendidos e retorna o total calculado pelos preços cadastrados. */
     @Transactional
     public BigDecimal registrarSaidasPorVenda(Usuario usuario,
                                               List<VendaItemInput> itensVendidos,

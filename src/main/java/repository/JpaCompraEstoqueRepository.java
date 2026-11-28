@@ -14,6 +14,7 @@ import java.util.Optional;
 
 public interface JpaCompraEstoqueRepository extends JpaRepository<CompraEstoque, Long> {
 
+    // Carrega os itens e seus vínculos necessários à leitura da compra.
     @Override
     @EntityGraph(attributePaths = {
             "fornecedor",
@@ -27,6 +28,7 @@ public interface JpaCompraEstoqueRepository extends JpaRepository<CompraEstoque,
     @NonNull
     Optional<CompraEstoque> findById(@NonNull Long id);
 
+    // Bloqueia a compra durante a confirmação para serializar alterações concorrentes.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from CompraEstoque c where c.id = :id")
     Optional<CompraEstoque> findByIdForUpdate(@Param("id") long id);

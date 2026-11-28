@@ -25,6 +25,7 @@ import repository.InMemoryProdutoRepository;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+/** Cobre abertura, vendas, sangrias, suprimentos, fechamento e permissões do caixa. */
 class CaixaServiceTest {
 
     private CaixaService service;

@@ -23,6 +23,7 @@ import java.math.BigDecimal;
 import java.util.Map;
 import java.util.List;
 
+/** Recebe compras e seus itens e encaminha a confirmação da entrada ao serviço de estoque. */
 @RestController
 @RequestMapping("/api/compras")
 public class CompraEstoqueController {
@@ -119,6 +120,7 @@ public class CompraEstoqueController {
 }
 }
 
+    /** Confirma a compra por meio do serviço responsável pelos lançamentos de estoque. */
     @PostMapping("/{id}/confirmar")
     public ResponseEntity<?> confirmar(@PathVariable long id,
                                        @RequestBody(required = false) ConfirmarCompraRequest request,

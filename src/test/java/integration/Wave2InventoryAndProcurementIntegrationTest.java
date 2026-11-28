@@ -27,6 +27,7 @@ import java.util.Comparator;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/** Verifica a persistência de notas, movimentos de estoque e cotações mensais. */
 @SpringBootTest(classes = Main.class, webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @Transactional
 class Wave2InventoryAndProcurementIntegrationTest {

@@ -11,6 +11,7 @@ function hojeLocal() {
   return `${d.getFullYear()}-${doisDigitos(d.getMonth() + 1)}-${doisDigitos(d.getDate())}`;
 }
 
+// Alterna entre relatório diário, mensal e curva ABC, exibindo os filtros correspondentes.
 function escolherModoRelatorio(modo) {
   modoRelatorio = modo;
   ['dia','mes','abc'].forEach(tipo => {
@@ -45,6 +46,7 @@ function andarRelatorio(passo) {
   carregarRelatorio();
 }
 
+// Solicita os números ao servidor para o modo e período selecionados.
 async function carregarRelatorio() {
   const versao = ++versaoRelatorio;
   const modo = modoRelatorio;
