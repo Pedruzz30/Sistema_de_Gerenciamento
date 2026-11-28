@@ -64,8 +64,12 @@ Nunca use `stockos_test` como banco da aplicação.
 ```
 
 O script inicia o PostgreSQL Docker, descobre sua porta e sua senha local,
-configura `STOCKOS_TEST_DB_*` **somente durante a execução**, executa
-`mvn test` e restaura o ambiente anterior. Ele ignora `DB_URL`,
+cria um banco exclusivo `stockos_test_<id>` para cada execução, configura
+`STOCKOS_TEST_DB_*` **somente durante a execução**, executa `mvn test`,
+remove apenas esse banco temporário e restaura o ambiente anterior.
+O `stockos_dev`, o `stockos_test` anterior e o volume permanecem intactos.
+Se um banco antigo tiver migrations de outra branch, não use `repair` para
+mascarar a divergência: execute a suíte no banco novo. Ele ignora `DB_URL`,
 `DB_USERNAME` e `DB_PASSWORD` que você possa ter usado em outros projetos.
 
 O `src/test/resources/application.properties` usa apenas

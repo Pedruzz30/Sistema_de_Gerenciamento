@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 
+import { isolatePreviewTest } from './preview-workspace.mjs';
+
+isolatePreviewTest();
 const child = spawn(process.execPath, ['scripts/dev-preview.mjs'], {
   cwd: process.cwd(),
   env: { ...process.env, PORT: '0' },

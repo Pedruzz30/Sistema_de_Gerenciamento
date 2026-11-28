@@ -1,9 +1,21 @@
 // Produces a static isolated demo; never deploys Java, database config or SaaS secrets.
-import { cp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
-import { resolve, join } from 'node:path';
+import { cp, mkdir, readFile, writeFile, rm, mkdtemp, rename } from 'node:fs/promises';
+import { resolve, join, dirname } from 'node:path';
+import { previewOutput } from './preview-workspace.mjs';
 const root = resolve('src/main/resources/static');
-const out = resolve('dist-preview');
-await rm(out, { recursive:true, force:true });
+const destination = previewOutput();
+const lock = destination + '.lock';
+try {
+  await mkdir(lock);
+} catch (error) {
+  if (error.code === 'EEXIST') throw new Error('Já existe um build de preview ativo (ou um lock residual): ' + lock);
+  throw error;
+}
+let staging;
+let preserveBackup = false;
+try {
+staging = await mkdtemp(join(dirname(destination), '.stockos-preview-build-'));
+const out = join(staging, 'next');
 await mkdir(out, {recursive:true});
 await cp(root, out, {recursive:true});
 // The real Java frontend is the single source of truth. Mock is preview-only.
@@ -152,4 +164,32 @@ await writeFile(join(out,'_redirects'), [
 await writeFile(join(out,'index.html'), '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="0;url=/dashboard.html"><title>StockOS · Demo</title></head><body><a href="/dashboard.html">Abrir StockOS Demo</a></body></html>\n');
 await writeFile(join(out,'_headers'), '/*\n  X-Robots-Tag: noindex, nofollow\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n  Content-Security-Policy: connect-src \'self\'; frame-ancestors \'none\'\n');
 await writeFile(join(out,'robots.txt'), 'User-agent: *\nDisallow: /\n');
-console.log('StockOS mock preview pronto em dist-preview/');
+// Publica somente depois de concluir a montagem. Se a troca falhar, restaura a saída anterior.
+const previous = join(staging, 'previous');
+let hadPrevious = false;
+try {
+  await rename(destination, previous);
+  hadPrevious = true;
+} catch (error) {
+  if (error.code !== 'ENOENT') throw error;
+}
+try {
+  await rename(out, destination);
+} catch (error) {
+  if (hadPrevious) {
+    try { await rename(previous, destination); }
+    catch (restoreError) {
+      preserveBackup = true;
+      throw new AggregateError([error, restoreError], 'Falha ao publicar/restaurar preview. Backup preservado em ' + previous);
+    }
+  }
+  throw error;
+}
+console.log('StockOS mock preview pronto em ' + destination);
+} finally {
+  try {
+    if (staging && !preserveBackup) await rm(staging, {recursive:true, force:true});
+  } finally {
+    await rm(lock, {recursive:true, force:true});
+  }
+}

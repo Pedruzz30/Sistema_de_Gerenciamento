@@ -1,3 +1,4 @@
+import { isolatePreviewTest } from './preview-workspace.mjs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile,access} from 'node:fs/promises';
@@ -49,9 +50,10 @@ assert.match(html,/nenhum pagamento/i);
 assert.match(html,/id="open-tab"/);
 assert.match(html,/id="product-list"/);
 assert.match(html,/id="order-list"/);
+const previewDir = isolatePreviewTest();
 execFileSync(process.execPath,['scripts/build-preview.mjs'],{stdio:'inherit'});
-for(const path of ['comandas-demo.html','js/comandas-demo.js','js/comandas-demo-model.js','css/comandas-demo.css'])await access('dist-preview/'+path);
-await assert.rejects(access('dist-preview/saas-comandas.html'));
-const routes=await readFile('dist-preview/_redirects','utf8');
+for(const path of ['comandas-demo.html','js/comandas-demo.js','js/comandas-demo-model.js','css/comandas-demo.css'])await access(previewDir + '/'+path);
+await assert.rejects(access(previewDir + '/saas-comandas.html'));
+const routes=await readFile(previewDir + '/_redirects','utf8');
 assert.match(routes,/^\/comandas-demo \/comandas-demo\.html 200$/m);
 console.log('PASS comandas demo: open, duplicate prevention, consumption, cents, stock limit, conference, resume, isolation and output');

@@ -1,3 +1,4 @@
+import { previewOutput } from './preview-workspace.mjs';
 // Local-only StockOS preview: serves the same mock build used by Netlify.
 // No Java, credentials, database or third-party dependencies are required.
 import { watch } from 'node:fs';
@@ -8,7 +9,7 @@ import { promisify } from 'node:util';
 import { resolve, join, extname, sep } from 'node:path';
 
 const run = promisify(execFile);
-const root = resolve('dist-preview');
+const root = previewOutput();
 const onlyWatch = process.argv.includes('--watch-only');
 const port = Number(process.env.PORT ?? 5173);
 if (!Number.isInteger(port) || port < 0 || port > 65535) {
