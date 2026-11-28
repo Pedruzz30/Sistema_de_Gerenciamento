@@ -1,14 +1,16 @@
+import { isolatePreviewTest } from './preview-workspace.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
+const previewDir = isolatePreviewTest();
 execFileSync(process.execPath,['scripts/build-preview.mjs'],{stdio:'inherit'});
-const script = await readFile('dist-preview/js/spa-navigation.js','utf8');
-const dashboardHtml = await readFile('dist-preview/dashboard.html','utf8');
-const estoqueHtml = await readFile('dist-preview/estoque.html','utf8');
+const script = await readFile(previewDir + '/js/spa-navigation.js','utf8');
+const dashboardHtml = await readFile(previewDir + '/dashboard.html','utf8');
+const estoqueHtml = await readFile(previewDir + '/estoque.html','utf8');
 for (const page of ["dashboard","estoque","cardapio","fornecedores","notas","caixas","cotacoes","funcionarios","logs"]) {
-  const html = await readFile('dist-preview/'+page+'.html','utf8');
+  const html = await readFile(previewDir + '/'+page+'.html','utf8');
   assert.ok(html.includes('/js/spa-navigation.js'),page+' missing SPA router');
 }
 for (const route of ["dashboard","estoque","cardapio","fornecedores","notas","caixas","cotacoes","funcionarios","logs"]) {
@@ -41,23 +43,23 @@ vm.runInNewContext(script,sandbox);
 assert.equal(sandbox.window.StockOSSPA,undefined,'No router when header missing');
 // Full runtime navigation requires a browser DOM. This test enforces script
 // syntax, preview integration, route allowlist and safe fallback contract.
-execFileSync(process.execPath,['--check','dist-preview/js/spa-navigation.js'],{stdio:'inherit'});
-execFileSync(process.execPath,['--check','dist-preview/js/dashboard.js'],{stdio:'inherit'});
-execFileSync(process.execPath,['--check','dist-preview/js/estoque.js'],{stdio:'inherit'});
+execFileSync(process.execPath,['--check',previewDir + '/js/spa-navigation.js'],{stdio:'inherit'});
+execFileSync(process.execPath,['--check',previewDir + '/js/dashboard.js'],{stdio:'inherit'});
+execFileSync(process.execPath,['--check',previewDir + '/js/estoque.js'],{stdio:'inherit'});
 for (const route of ["cardapio","fornecedores","notas","caixas","cotacoes","funcionarios","logs"]) {
-  const js = await readFile('dist-preview/js/'+route+'.js','utf8');
+  const js = await readFile(previewDir + '/js/'+route+'.js','utf8');
   assert.match(js,new RegExp('StockOSPages\\.'+route));
   assert.match(js,/activate\(\)/);
   assert.match(js,/mount:/);
-  execFileSync(process.execPath,['--check','dist-preview/js/'+route+'.js'],{stdio:'inherit'});
+  execFileSync(process.execPath,['--check',previewDir + '/js/'+route+'.js'],{stdio:'inherit'});
 }
-const pdv = await readFile('dist-preview/js/pdv.js','utf8');
+const pdv = await readFile(previewDir + '/js/pdv.js','utf8');
 assert.match(pdv,/window\.StockOSPDV/);
-execFileSync(process.execPath,['--check','dist-preview/js/pdv.js'],{stdio:'inherit'});
-const demo = await readFile('dist-preview/js/preview-mock.js','utf8');
+execFileSync(process.execPath,['--check',previewDir + '/js/pdv.js'],{stdio:'inherit'});
+const demo = await readFile(previewDir + '/js/preview-mock.js','utf8');
 for (const route of ["dashboard","estoque","cardapio","fornecedores","notas","caixas","cotacoes","funcionarios","logs"]) assert.match(demo,new RegExp(route));
-assert.match(await readFile('dist-preview/js/preview-notes.js','utf8'),/StockOSPreviewHooks\.notas/);
-assert.match(await readFile('dist-preview/js/preview-pdv.js','utf8'),/StockOSPreviewHooks\.caixas/);
+assert.match(await readFile(previewDir + '/js/preview-notes.js','utf8'),/StockOSPreviewHooks\.notas/);
+assert.match(await readFile(previewDir + '/js/preview-pdv.js','utf8'),/StockOSPreviewHooks\.caixas/);
 
 // Simulate all seven legacy controllers in one JS realm. They must not collide
 // on top-level lexical names, and each route must reactivate its own actions.
@@ -73,7 +75,7 @@ const ctx = {
 };
 vm.createContext(ctx);
 for (const route of ["cardapio","fornecedores","notas","caixas","cotacoes","funcionarios","logs"]) {
-  vm.runInContext(await readFile('dist-preview/js/'+route+'.js','utf8'),ctx,{filename:route+'.js'});
+  vm.runInContext(await readFile(previewDir + '/js/'+route+'.js','utf8'),ctx,{filename:route+'.js'});
   assert.equal(typeof ctx.window.StockOSPages[route]?.mount,'function',route+' missing mount');
   assert.equal(typeof ctx.window.StockOSPages[route]?.activate,'function',route+' missing activation');
 }
@@ -89,9 +91,9 @@ const coreCtx = {
   console, setTimeout, clearTimeout
 };
 vm.createContext(coreCtx);
-vm.runInContext(await readFile('dist-preview/js/dashboard.js','utf8'),coreCtx,{filename:'dashboard.js'});
-vm.runInContext(await readFile('dist-preview/js/estoque.js','utf8'),coreCtx,{filename:'estoque.js'});
-vm.runInContext(await readFile('dist-preview/js/fornecedores.js','utf8'),coreCtx,{filename:'fornecedores.js'});
+vm.runInContext(await readFile(previewDir + '/js/dashboard.js','utf8'),coreCtx,{filename:'dashboard.js'});
+vm.runInContext(await readFile(previewDir + '/js/estoque.js','utf8'),coreCtx,{filename:'estoque.js'});
+vm.runInContext(await readFile(previewDir + '/js/fornecedores.js','utf8'),coreCtx,{filename:'fornecedores.js'});
 for (const route of ['dashboard','estoque','fornecedores']) {
   assert.equal(typeof coreCtx.window.StockOSPages[route].activate,'function');
 }
@@ -121,7 +123,7 @@ ctx.window.StockOSPages.funcionarios.activate();
 assert.notEqual(ctx.window.renderTabela,supplierTable,'Duplicate table renderer was not switched');
 ctx.window.StockOSPages.fornecedores.activate();
 assert.equal(ctx.window.renderTabela,supplierTable,'Supplier handlers failed to restore');
-vm.runInContext(await readFile('dist-preview/js/pdv.js','utf8'),ctx,{filename:'pdv.js'});
+vm.runInContext(await readFile(previewDir + '/js/pdv.js','utf8'),ctx,{filename:'pdv.js'});
 assert.equal(typeof ctx.window.StockOSPDV.activate,'function');
 ctx.window.StockOSPDV.activate();
 assert.equal(typeof ctx.window.finalizarVendaPDV,'function');

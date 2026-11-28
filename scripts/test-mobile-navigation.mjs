@@ -1,19 +1,21 @@
+import { isolatePreviewTest } from './preview-workspace.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 
+const previewDir = isolatePreviewTest();
 execFileSync(process.execPath,['scripts/build-preview.mjs'],{stdio:'inherit'});
 for(const path of [
   'src/main/resources/static/js/shared.js',
-  'dist-preview/js/shared.js',
-  'dist-preview/js/preview-design-review.js',
-  'dist-preview/js/preview-mock.js',
+  previewDir + '/js/shared.js',
+  previewDir + '/js/preview-design-review.js',
+  previewDir + '/js/preview-mock.js',
 ]) execFileSync(process.execPath,['--check',path],{stdio:'inherit'});
 const shell=await readFile('src/main/resources/static/js/shared.js','utf8');
 const quickCss=await readFile('src/main/resources/static/css/quick-actions.css','utf8');
-const preview=await readFile('dist-preview/js/shared.js','utf8');
-const design=await readFile('dist-preview/js/preview-design-review.js','utf8');
-const banner=await readFile('dist-preview/js/preview-mock.js','utf8');
+const preview=await readFile(previewDir + '/js/shared.js','utf8');
+const design=await readFile(previewDir + '/js/preview-design-review.js','utf8');
+const banner=await readFile(previewDir + '/js/preview-mock.js','utf8');
 assert.match(shell,/if \(overlay\.parentElement !== app\) app\.appendChild\(overlay\)/,
   'Navigation overlay must share app stacking context with sidebar');
 assert.doesNotMatch(shell,/document\.body\.appendChild\(overlay\)/,

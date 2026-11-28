@@ -51,9 +51,11 @@ jobs:
           echo "::add-mask::$password"
           export STOCKOS_DB_PASSWORD="$password"
           echo "STOCKOS_TEST_DB_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "STOCKOS_DB_PASSWORD=$password" >> "$GITHUB_ENV"
           docker compose up -d --wait db
-      - name: Maven tests on isolated PostgreSQL
-        run: mvn -B -ntp test
+      - name: Maven tests using the isolated database script
+        shell: pwsh
+        run: ./scripts/test-docker.ps1
 
   container:
     runs-on: ubuntu-latest

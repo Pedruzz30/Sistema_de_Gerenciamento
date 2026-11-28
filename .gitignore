@@ -39,6 +39,8 @@ Thumbs.db
 node_modules/
 dist/
 dist-preview/
+dist-preview.lock/
+.stockos-preview-build-*/
 .netlify/
 .vite/
 *.tsbuildinfo

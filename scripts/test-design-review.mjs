@@ -1,17 +1,19 @@
+import { isolatePreviewTest } from './preview-workspace.mjs';
 import assert from 'node:assert/strict';
 import { readFile, access } from 'node:fs/promises';
 import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
+const previewDir = isolatePreviewTest();
 execFileSync(process.execPath,['scripts/build-preview.mjs'],{stdio:'inherit'});
-const source = await readFile('dist-preview/js/preview-design-review.js', 'utf8');
+const source = await readFile(previewDir + '/js/preview-design-review.js', 'utf8');
 const files = ['tokens','reset','typography','global','layout','sidebar','topbar',
   'buttons','forms','table','badges','sheet','modal','toolbar','kpi','pages',
   'estoque','cardapio','pdv','react-app','compat'];
-for (const name of files) await access(join('dist-preview','css', name+'.css'));
-await access(join('dist-preview','css','stockos-design.bundle.css'));
-await access(join('dist-preview','css','palette-original.css'));
+for (const name of files) await access(join(previewDir,'css', name+'.css'));
+await access(join(previewDir,'css','stockos-design.bundle.css'));
+await access(join(previewDir,'css','palette-original.css'));
 
 function run(query, previouslyEnabled=false) {
   const storage = new Map(previouslyEnabled ? [['stockos-preview-design-review-v1','novo']] : []);
@@ -51,7 +53,7 @@ assert.equal(result.window.StockOsDesignReview.mode,'original');
 assert.equal(result.storage.get('stockos-preview-design-review-v1'),'original');
 result=run('',false);
 assert.equal(result.window.StockOsDesignReview.mode,'novo');
-const paletteCss=await readFile('dist-preview/css/palette-original.css','utf8');
+const paletteCss=await readFile(previewDir + '/css/palette-original.css','utf8');
 const oldCss=await readFile('src/main/resources/static/tokens.css','utf8');
 for(const name of ['paper','paper-sunk','paper-raised','ink','accent']) {
   const key='--'+name+':';
@@ -59,7 +61,7 @@ for(const name of ['paper','paper-sunk','paper-raised','ink','accent']) {
 }
 const javaLogin=await readFile('src/main/resources/static/login.html','utf8');
 assert.doesNotMatch(javaLogin,/preview-design-review/);
-const bundle = await readFile('dist-preview/css/stockos-design.bundle.css','utf8');
+const bundle = await readFile(previewDir + '/css/stockos-design.bundle.css','utf8');
 assert.ok(bundle.indexOf('/* StockOS CSS: tokens.css */') < bundle.indexOf('/* StockOS CSS: compat.css */'));
 assert.equal((bundle.match(/@import/g)||[]).length,1);
 console.log('PASS design preview: bundled CSS, palette, persistence, revert, Java isolation');

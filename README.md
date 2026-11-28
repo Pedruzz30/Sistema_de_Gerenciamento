@@ -4,7 +4,7 @@ Sistema web para operacao de estoque, compras, fornecedores, notas fiscais, cota
 
 ## Stack
 
-- Java 17
+- Java 25
 - Spring Boot 3.5.16
 - Spring Web
 - Spring Data JPA
@@ -46,7 +46,7 @@ local, o login usa sessão em cookie (veja "Login e autorização da API").
 
 ## Requisitos
 
-- Java 17 ou superior
+- JDK 25
 - Maven 3.9 ou superior
 - PostgreSQL em execucao
 
@@ -169,11 +169,13 @@ curl -b sessao.txt http://localhost:8080/api/caixas
 
 ## Testes
 
-Executar toda a suite:
+Executar toda a suíte em um banco PostgreSQL local novo e exclusivo por execução:
 
 ```powershell
-mvn -q test
+.\scripts\test-docker.ps1
 ```
+
+O script preserva os bancos de desenvolvimento e de testes anteriores. Para o preview estático, use `npm run dev`; os testes `npm run test:preview` usam saídas temporárias independentes. Para gerar o artefato de publicação, execute `npm run build:preview`.
 
 Os testes cobrem:
 

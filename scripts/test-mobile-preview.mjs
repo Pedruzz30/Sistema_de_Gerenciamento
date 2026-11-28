@@ -1,3 +1,4 @@
+import { isolatePreviewTest } from './preview-workspace.mjs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
@@ -10,8 +11,9 @@ const originalLogin = await readFile('src/main/resources/static/login.html', 'ut
 execFileSync(process.execPath, ['--check', 'src/main/resources/static/js/shared.js']);
 execFileSync(process.execPath, ['--check', 'preview-source/js/preview-mock.js']);
 execFileSync(process.execPath, ['--check', 'scripts/build-preview.mjs']);
+const previewDir = isolatePreviewTest();
 execFileSync(process.execPath, ['scripts/build-preview.mjs']);
-const previewShared = await readFile('dist-preview/js/shared.js', 'utf8');
+const previewShared = await readFile(previewDir + '/js/shared.js', 'utf8');
 assert.match(previewShared,/const usuario = lerUsuarioPersistido\(\) \|\| window\.StockosPreviewUser/);
 assert.doesNotMatch(shared,/const usuario = lerUsuarioPersistido\(\) \|\| window\.StockosPreviewUser/);
 
@@ -59,9 +61,9 @@ const real = environment(false);
 assert.deepEqual(real.redirects,['/login.html'],
   'Only preview can use demo identity; real app still requires authentication');
 
-const index = await readFile('dist-preview/index.html','utf8');
-const login = await readFile('dist-preview/login.html','utf8');
-const dashboard = await readFile('dist-preview/dashboard.html','utf8');
+const index = await readFile(previewDir + '/index.html','utf8');
+const login = await readFile(previewDir + '/login.html','utf8');
+const dashboard = await readFile(previewDir + '/dashboard.html','utf8');
 assert.match(index,/url=\/dashboard\.html/);
 assert.match(index,/viewport/);
 assert.match(login,/Abrir demonstração sem login/);

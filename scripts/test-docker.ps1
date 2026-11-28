@@ -1,9 +1,11 @@
-# Runs Maven tests only against the disposable stockos_test database on local
-# Docker PostgreSQL. This script never uses DB_URL or Supabase credentials.
+# Executa os testes em um banco PostgreSQL Docker novo por execução.
+# Nunca usa DB_URL ou credenciais Supabase.
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $keys = @("STOCKOS_TEST_DB_URL", "STOCKOS_TEST_DB_USERNAME", "STOCKOS_TEST_DB_PASSWORD")
 $old = @{}
+$testDatabase = 'stockos_test_' + [Guid]::NewGuid().ToString('N')
+$created = $false
 foreach ($key in $keys) {
     $old[$key] = [Environment]::GetEnvironmentVariable($key, "Process")
 }
@@ -25,17 +27,29 @@ try {
         throw "Senha do container PostgreSQL nao encontrada."
     }
 
-    $env:STOCKOS_TEST_DB_URL = "jdbc:postgresql://127.0.0.1:$localPort/stockos_test"
+    # Um banco novo por execução evita reaproveitar históricos Flyway de outras branches.
+    & docker compose exec -T db createdb -U stockos_local $testDatabase
+    if ($LASTEXITCODE -ne 0) { throw "Nao foi possivel criar o banco temporario de testes." }
+    $created = $true
+    $env:STOCKOS_TEST_DB_URL = "jdbc:postgresql://127.0.0.1:$localPort/$testDatabase"
     $env:STOCKOS_TEST_DB_USERNAME = "stockos_local"
     $env:STOCKOS_TEST_DB_PASSWORD = $password
 
-    Write-Host "Executando testes apenas em PostgreSQL Docker local (stockos_test)."
+    Write-Host "Executando testes apenas em PostgreSQL Docker local ($testDatabase)."
     & mvn -B test
     if ($LASTEXITCODE -ne 0) { throw "Testes Maven falharam (exit code: $LASTEXITCODE)." }
 }
 finally {
-    foreach ($key in $keys) {
-        [Environment]::SetEnvironmentVariable($key, $old[$key], "Process")
+    # Remove exclusivamente o banco criado por esta execução, nunca stockos_dev ou stockos_test.
+    try {
+        if ($created) {
+            & docker compose exec -T db dropdb -U stockos_local --if-exists --force $testDatabase
+            if ($LASTEXITCODE -ne 0) { Write-Warning "Banco temporario preservado para limpeza manual: $testDatabase" }
+        }
+    } finally {
+        foreach ($key in $keys) {
+            [Environment]::SetEnvironmentVariable($key, $old[$key], "Process")
+        }
+        Pop-Location
     }
-    Pop-Location
 }
