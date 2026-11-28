@@ -401,6 +401,7 @@ async function confirmarAbrirCaixa() {
 
 let saldoMovSnapshot = null;
 let movEnviando = false;
+// Calcula a prévia de uma sangria ou suprimento antes da confirmação.
 function movementPreviewModel(tipo, saldo, rawValue) {
   const text=String(rawValue??'').trim();
   const valid=/^\d+(?:\.\d{1,2})?$/.test(text);
@@ -500,6 +501,7 @@ async function confirmarMovimentacao() {
 
 
 const CLOSE_DENOMINATIONS=[20000,10000,5000,2000,1000,500,200,100,50,25,10,5,1];
+// Converte o valor contado em centavos para os cálculos de conferência.
 function countedCashCents(raw){
   const value=String(raw??'').trim().replace(',','.');
   if(!/^\d+(?:\.\d{1,2})?$/.test(value))return null;
@@ -660,6 +662,7 @@ const EXTRACT_TYPES={
   ENTRADA:{label:'Entrada',direction:1},SANGRIA:{label:'Sangria',direction:-1},
   DESPESA:{label:'Despesa',direction:-1},ESTORNO_VENDA:{label:'Estorno',direction:-1}
 };
+// Organiza o extrato do caixa conforme os filtros e a paginação selecionados.
 function cashExtractModel(records,filter='all',query='',payment='all',page=1,pageSize=8) {
   if(!Array.isArray(records))return null;
   const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();

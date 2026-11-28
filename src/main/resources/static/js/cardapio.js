@@ -312,6 +312,7 @@ function bindManagedItems(tbody){
     active.onclick=()=>{if(!itemMutationPending&&(!item.ativo||confirm('Inativar o item "'+item.nome+'"? Ele deixará de ser listado no PDV.')))void alternarItemAtivo(id,!item.ativo);};
   }
 }
+// Envia alterações dos itens à API e atualiza a interface conforme o resultado.
 async function executarMutacaoItem(url,payload,message){
   if(itemMutationPending)return;
   itemMutationPending=true;
@@ -442,6 +443,7 @@ function renderItens() {
   }).join('');
 }
 
+// Centraliza a situação operacional exibida para cada item do cardápio.
 function resolverDisponibilidadeItem(item) {
   const manualMeta = item.disponivelParaVenda ? 'Manual liberado.' : 'Manual pausado.';
   const operacional = item.disponibilidadeOperacional;
@@ -535,6 +537,7 @@ function capacidadeCardapio(operacional) {
   return Math.max.apply(null, capacidades);
 }
 
+// Define o contexto de filial e canal usado nas consultas administrativas de disponibilidade.
 function contextoOperacionalCardapioAdmin() {
   if (typeof resolverContextoOperacionalCardapio === 'function') {
     return resolverContextoOperacionalCardapio();

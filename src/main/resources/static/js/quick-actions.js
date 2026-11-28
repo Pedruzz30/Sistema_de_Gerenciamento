@@ -22,6 +22,7 @@
   ];
 
   const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  // Verifica se o atalho deve aparecer para as permissões atuais do usuário.
   function permitted(action) {
     if (typeof window.temPermissao !== 'function') return !action.perms && !action.any;
     return (!action.perms || action.perms.every(p => window.temPermissao(p))) &&
@@ -183,6 +184,7 @@
         ? window.StockOSSPA.current()
         : (typeof window.paginaAtual === 'function' ? window.paginaAtual() : '');
     }
+    // Encaminha o usuário ao destino do atalho selecionado, sem realizar operações de escrita na API.
     async function execute(action) {
       if (executing || !permitted(action) || (window.StockosAuth && window.StockosAuth.isSupabase())) return;
       executing=true;

@@ -1,6 +1,7 @@
 /* Folha de códigos para o balcão: um código de barras por item que não tem código de fábrica. */
 let folhaCodigos = [];
 
+// Identifica os códigos internos utilizados nas etiquetas da própria loja.
 function ehCodigoDaLoja(codigo) {
   return codigo.tipo === 'INTERNO' || (codigo.tipo === 'EAN13' && codigo.codigo.startsWith('2'));
 }
@@ -86,6 +87,7 @@ function codigoComanda(numero) {
   return base + window.StockOSCodigoBarras.digitoVerificador(base);
 }
 
+// Apresenta os cartões de comandas para impressão.
 function mostrarCartoesComanda() {
   const de = Number(document.getElementById('comanda-de').value);
   const ate = Number(document.getElementById('comanda-ate').value);

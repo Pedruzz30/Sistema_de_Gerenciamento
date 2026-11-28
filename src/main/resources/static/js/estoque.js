@@ -22,6 +22,7 @@ const CATEGORIAS_ESTOQUE = [
   { value: 'CONGELADO', label: 'Estoque congelado' }
 ];
 
+// Carrega e inicializa a tela quando ela é ativada pela navegação SPA.
 async function iniciarEstoqueSPA() {
   if (paginaAtual() !== 'estoque') return;
   if (!temPermissao(PERMISSOES.EDITAR_ESTOQUE)) {
@@ -189,6 +190,7 @@ async function cadastrarProduto(){
 }
 
 let stockMutationPending=false,stockMutationUncertain=false;
+// Monta a previsão da movimentação com os dados do produto e a quantidade informada.
 function stockMovementModel(product,type,raw){
   const qtd=productCreateQuantity(raw),before=Number(product?.quantidadeAtual);
   if(!product||!Number.isSafeInteger(before)||before<0||qtd==null||qtd===0||!['ENTRADA','SAIDA'].includes(type))return null;
@@ -222,6 +224,7 @@ function updateStockMovement(){
   get('btn-confirmar-mov').textContent=tipoMovAtual==='ENTRADA'?'Confirmar entrada':'Confirmar saída';
   get('btn-confirmar-mov').disabled=stockMutationPending||stockMutationUncertain||!model||!temPermissao(PERMISSOES.EDITAR_ESTOQUE);
 }
+// Centraliza o envio de alterações de estoque para a API e a atualização da interface.
 async function stockMutation(id,alertId,url,method,payload,productId,update){
   if(stockMutationPending||stockMutationUncertain||!temPermissao(PERMISSOES.EDITAR_ESTOQUE))return;
   const get=productCreateGet,modal=get(id),alert=get(alertId);if(!modal?.classList.contains('open'))return;
@@ -401,6 +404,7 @@ function calcularMetricasCategorias(produtos) {
 
 function stockMoney(value){return value!=null&&value!==''&&Number.isFinite(Number(value))?Number(value).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'—';}
 function stockCoverage(q,m){return Number(m)>0?Math.max(0,Math.min(100,Number(q)*100/Number(m))):Number(q)>0?100:0;}
+// Calcula os indicadores apresentados no resumo do estoque.
 function stockMetrics(rows){
   return {total:rows.length,empty:rows.filter(p=>p.nivelEstoque==='SEM_ESTOQUE').length,attention:rows.filter(p=>['CRITICO','BAIXO','MODERADO'].includes(p.nivelEstoque)).length,adequate:rows.filter(p=>p.nivelEstoque==='ADEQUADO').length};
 }

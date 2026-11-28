@@ -155,6 +155,7 @@ function numeroDoCartao(codigo) {
   return numero >= 1 && numero <= 9999 ? numero : null;
 }
 
+// Abre ou consulta a comanda identificada pelo número informado.
 async function abrirComanda(numero) {
   if (!numero) {
     aviso('Digite o número da comanda, de 1 a 9999.', 'erro');
@@ -245,6 +246,7 @@ function renderPedido() {
   $('btn-lancar').textContent = quantos ? `Lançar ${quantos} ${quantos === 1 ? 'item' : 'itens'} · ${moeda(valor)}` : 'Lançar na comanda';
 }
 
+// Envia os itens escolhidos pelo atendente para a comanda atual.
 async function lancar() {
   if (!pedido.length || !comanda) return;
   const botao = $('btn-lancar');
@@ -280,6 +282,7 @@ function carregarLeitor() {
   });
 }
 
+// Aciona o leitor para identificar a comanda pelo cartão.
 async function lerCartao() {
   if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     aviso('A câmera precisa da conexão segura (veja "Primeira vez neste celular?"). Digite o número.', 'erro');

@@ -155,6 +155,7 @@ function temAlgumaPermissao(perms) {
   return Array.isArray(perms) && perms.some(temPermissao);
 }
 
+// Centraliza a seleção de filial e canal de venda utilizada nas consultas do cardápio.
 function resolverContextoOperacionalCardapio(overrides) {
   const opcoes = overrides || {};
   let filialId = Number(opcoes.filialId || 0);
@@ -445,6 +446,7 @@ function renderStockosNavigation(nav, items, atual) {
   }).join('') + remaining.map(link).join('');
 }
 
+// Monta o menu conforme as permissões do usuário; a autorização real continua no servidor.
 function stockosAllowedNavigation() {
   return NAV_ITENS.filter(function (item) {
     if (usuario.viaPin) return item.id === 'caixas' || item.id === 'comandas';
@@ -569,6 +571,7 @@ const PERMISSOES_POR_PAGINA = {
   logs: [PERMISSOES.VER_LOGS],
 };
 
+// Verifica o acesso à tela no navegador, sem substituir as verificações da API.
 function garantirPermissaoDaPagina() {
   const pagina = paginaAtual();
   if (usuario.viaPin && pagina !== 'caixas' && pagina !== 'comandas') {

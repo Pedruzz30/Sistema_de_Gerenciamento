@@ -8,6 +8,7 @@ const R = ['1110010', '1100110', '1101100', '1000010', '1011100', '1001110', '10
 // O primeiro dígito não vira barra: ele escolhe se cada um dos 6 seguintes usa a tabela L ou G.
 const PARIDADE = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL'];
 
+// Calcula o dígito de controle do EAN-13 a partir dos primeiros doze dígitos.
 function digitoVerificador(semDigito) {
   let soma = 0;
   let peso = 3;

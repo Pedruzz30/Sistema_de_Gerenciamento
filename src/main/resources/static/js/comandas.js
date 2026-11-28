@@ -109,6 +109,7 @@ function renderGrade() {
   if (focoAnterior) [...grade.querySelectorAll('[data-comanda]')].find(card => card.dataset.comanda === focoAnterior)?.focus({ preventScroll: true });
 }
 
+// Consulta os itens e valores da comanda selecionada.
 async function carregarDetalhe(numero) {
   const versao = ++detalheVersao;
   try {
@@ -265,6 +266,7 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape') fecharNovaComanda();
 });
 
+// Encaminha a comanda selecionada ao fluxo de cobrança do caixa.
 function cobrarComanda() {
   if (!selecionada || detalheConfirmado !== selecionada) return;
   window.location.href = `caixas.html?comanda=${selecionada}`;

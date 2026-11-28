@@ -204,6 +204,7 @@ const EMPLOYEE_CLASS_PERMISSIONS={
 function employeePermissionLabel(code){
   return Object.prototype.hasOwnProperty.call(EMPLOYEE_PERMISSION_LABELS,code)?EMPLOYEE_PERMISSION_LABELS[code]:code;
 }
+// Compara a classe atual do funcionário com a classe selecionada para mostrar as alterações.
 function employeeClassDiff(employee,target,actorRu){
   if(!employee||employee.ativo!==true||!Array.isArray(employee.permissoes)||employee.permissoes.some(p=>typeof p!=='string')||!Object.prototype.hasOwnProperty.call(EMPLOYEE_CLASS_PERMISSIONS,target)||target===employee.nomeClasse)return null;
   const before=[...new Set(employee.permissoes)],after=EMPLOYEE_CLASS_PERMISSIONS[target];
@@ -264,6 +265,7 @@ async function readEmployeeClass(ru){
   if(!person||typeof person.ativo!=='boolean'||!Array.isArray(person.permissoes))throw Error('Acesso indisponível');
   return person;
 }
+// Consulta o estado do funcionário para reconciliar a alteração de classe na interface.
 async function reconcileEmployeeClass(){
   if(employeeClassPending||!employeeClassUncertain||!employeeClassTarget)return;
   const get=employeeGet,modal=get('modal-classe'),ru=String(employeeClassTarget.ru),current=()=>get('modal-classe')===modal&&modal.classList.contains('open')&&String(employeeClassTarget?.ru)===ru;

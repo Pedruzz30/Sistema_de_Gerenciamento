@@ -28,6 +28,7 @@ let pdvFinalizando = false;
 let pdvLimpandoCarrinho = false;
 let pdvTentativaFinalizacao = null;
 
+// Inicializa o ponto de venda para o caixa selecionado.
 async function abrirPDV(numeroCaixa) {
   pdvNumeroCaixa = numeroCaixa;
   pdvCarrinho = [];
@@ -358,6 +359,7 @@ async function selecionarVariacaoConfiguracaoPDV(itemId, variacaoId) {
   await abrirConfiguracaoItemPDV(item, variacao);
 }
 
+// Prepara a edição das escolhas, quantidades e modificadores do item antes de incluí-lo na venda.
 async function abrirConfiguracaoItemPDV(item, variacao, itemVendaExistente) {
   const modal = garantirModalConfiguracaoPDV();
   limparAlert('alert-pdv-configuracao');
@@ -583,6 +585,7 @@ async function trocarVariacaoConfiguracaoPDV() {
   await abrirConfiguracaoItemPDV(pdvConfiguracaoAtual.item, variacao, pdvConfiguracaoAtual.itemVendaExistente);
 }
 
+// Verifica as escolhas no navegador para dar retorno imediato ao operador.
 function validarConfiguracaoLocalPDV() {
   const estado = pdvConfiguracaoAtual;
   if (!estado || !estado.configuracao) return { valido: false, mensagem: 'Configuracao nao carregada.' };
@@ -705,6 +708,7 @@ function payloadItemVendaPDV() {
   };
 }
 
+// Consulta a validação da configuração no servidor antes de persistir o item.
 async function validarConfiguracaoBackendPDV(variacaoId, contexto, itemPayload) {
   const resp = await fetch(`/api/cardapio/variacoes/${variacaoId}/validar-configuracao`, {
     method: 'POST',
@@ -875,6 +879,7 @@ function variacaoDisponivelPDV(variacaoId) {
   return !operacional || operacional.disponivel;
 }
 
+// Gera uma chave de identificação da operação, usada para evitar processamento duplicado.
 function gerarIdempotencyKeyPDV(prefixo) {
   return `pdv-${prefixo}-${pdvNumeroCaixa || 'caixa'}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }

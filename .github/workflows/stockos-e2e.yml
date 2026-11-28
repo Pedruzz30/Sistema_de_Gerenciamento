@@ -38,6 +38,7 @@ jobs:
         with:
           node-version: "22"
 
+      # Prepara um banco de testes separado para o navegador e o backend reais.
       - name: Start isolated PostgreSQL via Compose
         shell: bash
         run: |
