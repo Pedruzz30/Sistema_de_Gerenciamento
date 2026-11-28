@@ -34,6 +34,7 @@ import service.VariacaoItemCardapioService;
 import java.math.BigDecimal;
 import java.util.List;
 
+/** Administra grupos de escolhas, adicionais, componentes e vínculos de modificadores às variações. */
 @RestController
 @RequestMapping("/api/cardapio")
 public class CardapioModificadorController {

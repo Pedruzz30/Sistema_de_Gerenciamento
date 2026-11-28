@@ -13,6 +13,7 @@ import java.text.Normalizer;
 import java.util.Comparator;
 import java.util.List;
 
+/** Gerencia categorias, itens, ordem de exibição e disponibilidade do cardápio. */
 public class CardapioService {
 
     private final CategoriaCardapioRepository categoriaCardapioRepository;
@@ -56,6 +57,7 @@ public class CardapioService {
                 .toList();
     }
 
+    /** Consulta os itens para manutenção do catálogo administrativo, com filtros opcionais. */
     public List<ItemCardapio> listarItensAdministrativos(Integer categoriaId, String busca) {
         String buscaNormalizada = normalizarTexto(busca);
 

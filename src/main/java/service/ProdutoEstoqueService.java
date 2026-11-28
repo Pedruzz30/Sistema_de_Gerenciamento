@@ -14,6 +14,7 @@ import repository.ProdutoRepository;
 import java.math.BigDecimal;
 import java.util.List;
 
+/** Administra embalagens de compra e a obtenção do registro de estoque de cada produto. */
 @Transactional(readOnly = true)
 public class ProdutoEstoqueService {
 
@@ -61,6 +62,7 @@ public class ProdutoEstoqueService {
         return obterOuCriarEstoque(produto);
     }
 
+    /** Localiza ou inicializa o saldo associado ao produto. */
     @Transactional
     public EstoqueProduto obterOuCriarEstoque(Produto produto) {
         return estoqueProdutoRepository.buscarPorFilialEProduto(FILIAL_PADRAO_ID, produto.getId())

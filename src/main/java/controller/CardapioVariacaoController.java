@@ -25,6 +25,7 @@ import service.VariacaoItemCardapioService;
 import java.math.BigDecimal;
 import java.util.List;
 
+/** Gerencia as variações dos itens e a configuração de produtos com múltiplas partes, como pizzas. */
 @RestController
 @RequestMapping("/api/cardapio")
 public class CardapioVariacaoController {
@@ -178,6 +179,7 @@ public class CardapioVariacaoController {
         ));
     }
 
+    /** Consulta uma previsão de composição antes de confirmar a configuração de venda. */
     @PostMapping("/variacoes/{variacaoId}/composicao-multipla/previsao")
     public ResponseEntity<ComposicaoMultiplaPrevisaoResponse> preverComposicaoMultipla(
             @PathVariable long variacaoId,

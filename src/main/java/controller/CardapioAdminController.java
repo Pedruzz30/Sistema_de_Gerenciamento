@@ -17,6 +17,7 @@ import service.VariacaoItemCardapioService;
 import java.math.BigDecimal;
 import java.util.List;
 
+/** Administra categorias e itens do cardápio, incluindo ordenação, ativação e disponibilidade. */
 @RestController
 @RequestMapping("/api/cardapio/admin")
 public class CardapioAdminController {

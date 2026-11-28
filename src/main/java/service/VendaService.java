@@ -24,6 +24,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 
+/** Administra vendas em rascunho, seus itens e consultas de composição e consumo. */
 @Transactional(readOnly = true)
 public class VendaService {
 
@@ -173,6 +174,7 @@ public class VendaService {
         return item;
     }
 
+    /** Remove um item enquanto a venda ainda está em preparação. */
     @Transactional
     public void removerItemRascunho(Usuario usuario, long vendaId, long itemId) {
         vendaItemService.removerItemRascunho(usuario, vendaId, itemId);

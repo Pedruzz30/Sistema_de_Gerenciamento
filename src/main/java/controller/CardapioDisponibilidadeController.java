@@ -20,6 +20,7 @@ import service.DisponibilidadeDtos;
 
 import java.util.List;
 
+/** Consulta a disponibilidade das variações e configura em quais canais podem ser vendidas. */
 @RestController
 @RequestMapping("/api/cardapio")
 public class CardapioDisponibilidadeController {
@@ -46,6 +47,7 @@ public class CardapioDisponibilidadeController {
         return ResponseEntity.ok(disponibilidadeService.consultar(variacaoId, filialId, canal));
     }
 
+    /** Exibe o diagnóstico de disponibilidade de uma variação para facilitar a investigação. */
     @GetMapping("/variacoes/{variacaoId}/diagnostico-disponibilidade")
     public ResponseEntity<DisponibilidadeDtos.DiagnosticoDisponibilidade> diagnosticar(
             @PathVariable long variacaoId,

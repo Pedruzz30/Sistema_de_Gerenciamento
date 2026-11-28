@@ -171,6 +171,7 @@ public class NotaFiscalService {
         ));
     }
 
+    /** Descarta uma nota que ainda não foi confirmada. */
     @Transactional
     public void descartarRascunho(Usuario usuarioLogado, NotaFiscal nota) {
         validarPermissao(usuarioLogado, Permissao.EDITAR_ESTOQUE);

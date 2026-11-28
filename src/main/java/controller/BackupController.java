@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 import repository.UsuarioRepository;
 import service.BackupService;
 
+/** Expõe a situação dos backups e permite solicitar uma cópia de segurança do sistema. */
 @RestController
 @RequestMapping("/api/sistema/backup")
 public class BackupController {

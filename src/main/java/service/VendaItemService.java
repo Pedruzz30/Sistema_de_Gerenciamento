@@ -21,6 +21,7 @@ import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 
+/** Gerencia a inclusão, edição e remoção dos itens de uma venda antes da finalização. */
 @Transactional(readOnly = true)
 public class VendaItemService {
 

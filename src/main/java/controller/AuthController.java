@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/** Recebe os pedidos de login, logout, troca de senha e identificação de operadores pelo PIN. */
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -46,6 +47,7 @@ public class AuthController {
         return Map.of("mode", "local");
     }
 
+    /** Autentica o usuário e inicia uma sessão para as próximas requisições. */
     @PostMapping("/login")
     public ResponseEntity<UsuarioResponse> login(@RequestBody LoginRequest request) {
         return autenticacaoService.autenticar(
@@ -89,6 +91,7 @@ public class AuthController {
         return ResponseEntity.ok(sessaoService.listarOperadores().stream().map(OperadorResponse::from).toList());
     }
 
+    /** Permite assumir o caixa com o PIN de outro operador, sem encerrar o PDV. */
     @PostMapping("/trocar-operador")
     public ResponseEntity<UsuarioResponse> trocarOperador(@RequestBody TrocarOperadorRequest request, HttpServletRequest http) {
         if (request.ru() == null) {

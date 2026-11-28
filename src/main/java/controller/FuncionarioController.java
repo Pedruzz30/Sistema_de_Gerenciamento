@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/** Administra funcionários, classes de acesso, desativação e redefinição de senhas. */
 @RestController
 @RequestMapping("/api/funcionarios")
 public class FuncionarioController {
