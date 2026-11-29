@@ -46,6 +46,11 @@ public class VendaItemRepositoryAdapter
     }
 
     @Override
+    public void flush() {
+        delegate.flush();
+    }
+
+    @Override
     public void remover(VendaItem item) {
         if (item == null) {
             throw new IllegalArgumentException(

@@ -379,7 +379,10 @@ public class ComandaService {
         }
         logRepository.salvar(new LogAcao(0, usuario == null ? null : usuario.getRu(), "COMANDA_ITENS_LANCADOS",
                 "Comanda " + numero + ": " + descricao + " (por " + nomeDe(usuario) + ")."));
-        if (cozinha != null) cozinha.enviar(usuario, vendaId);
+        if (cozinha != null) {
+            itemRepository.flush();
+            cozinha.enviar(usuario, vendaId);
+        }
         return detalhar(comanda);
     }
 
@@ -455,7 +458,11 @@ public class ComandaService {
             descricao.append(quantidade.stripTrailingZeros().toPlainString()).append(" x ").append(nome);
         }
 
-        if (cozinha != null) cozinha.cancelarExcedente(operador, vendaId);
+        if (cozinha != null) {
+            // A cozinha consulta via JDBC; precisa enxergar reduções e remoções ainda pendentes no JPA.
+            itemRepository.flush();
+            cozinha.cancelarExcedente(operador, vendaId);
+        }
         boolean vazia = itemRepository.listarAtivosPorVenda(vendaId).isEmpty();
         if (vazia) {
             cancelarComandaEVendaVazias(responsavel, comanda, venda, "Comanda encerrada apos retirada dos itens.");

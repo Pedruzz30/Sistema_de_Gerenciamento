@@ -16,4 +16,7 @@ public interface VendaItemRepository {
     List<VendaItem> listarAtivosPorVenda(long vendaId);
 
     void remover(VendaItem item);
+
+    /** Sincroniza alterações pendentes antes de uma leitura JDBC na mesma transação. */
+    default void flush() {}
 }
