@@ -227,6 +227,7 @@ function mostrarDetalhe(detalhe) {
   const status = document.querySelector('#comandas-detalhe-conteudo .comanda-cartao__status');
   status.dataset.kind = Number(detalhe.itens) === 0 ? 'empty' : 'active';
   status.textContent = Number(detalhe.itens) === 0 ? 'Vazia' : 'Aberta';
+  document.getElementById('comandas-acao-pdv').textContent = Number(detalhe.itens) === 0 ? 'Lançar no caixa' : 'Cobrar no caixa';
   document.getElementById('comandas-detalhe-cliente').textContent = detalhe.cliente || '';
   const campoNome = document.getElementById('comandas-nome-input');
   if (!nomeEditado && document.activeElement !== campoNome) campoNome.value = detalhe.cliente || '';

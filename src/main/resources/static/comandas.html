@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="/css/comandas-refinement.css">
+<link rel="stylesheet" href="/css/comandas-print.css">
 </head>
 <body class="comandas-page">
 
@@ -113,7 +114,7 @@
             <p class="comandas-detalhe__cliente" id="comandas-detalhe-cliente"></p>
             <p class="inline-note" id="comandas-detalhe-info"></p>
             <div class="comandas-detail-balance"><span>Total do consumo</span><strong class="comandas-detalhe__total" id="comandas-detalhe-total"></strong>
-            <button type="button" class="btn btn-primary comandas-detalhe__cobrar" id="btn-cobrar-comanda" onclick="cobrarComanda()">Cobrar no caixa <span aria-hidden="true">→</span></button></div>
+            <button type="button" class="btn btn-primary comandas-detalhe__cobrar" id="btn-cobrar-comanda" onclick="cobrarComanda()"><span id="comandas-acao-pdv">Cobrar no caixa</span> <span aria-hidden="true">→</span></button></div>
             <h3 class="comandas-items-title">Itens lançados</h3>
             <ul class="comandas-detalhe__linhas" id="comandas-detalhe-linhas"></ul>
             <div class="comandas-detail-tools">

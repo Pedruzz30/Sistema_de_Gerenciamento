@@ -1,0 +1,13 @@
+/* A conferência impressa fica isolada também no tema original da demo. */
+@media screen {body.comandas-page .comandas-print-only {display:none!important;}}
+@media print {
+  body.comandas-page {background:#fff!important;color:#000!important;}
+  body.comandas-page> :not(.app),body.comandas-page .app>.sidebar,body.comandas-page .main.page>.topbar,body.comandas-page .main-body.content>:not(.comandas-layout),body.comandas-page .comandas-layout>.comandas-lista-card,body.comandas-page .comandas-detail-tools,body.comandas-page .comandas-detalhe__cobrar,body.comandas-page .comandas-detalhe__nome,body.comandas-page .comandas-pdv-note {display:none!important;}
+  body.comandas-page .app,body.comandas-page .app.stockos-shell-v2,body.comandas-page .app.stockos-shell-v2.is-collapsed,body.comandas-page .app .comandas-layout,body.comandas-page .app.stockos-shell-v2 .comandas-layout {display:block!important;min-height:0!important;}
+  body.comandas-page .app .main.page,body.comandas-page .app .main-body.content {display:block!important;min-height:0!important;padding:0!important;margin:0!important;width:100%!important;}
+  body.comandas-page .app .comandas-detalhe,body.comandas-page .app.stockos-shell-v2 .comandas-detalhe {overflow:visible!important;border:0!important;background:white!important;}
+  body.comandas-page .app .comandas-detalhe__linhas {max-height:none!important;overflow:visible!important;}
+  body.comandas-page .comandas-print-only {display:block;font-size:11px;margin-top:14px;}
+}
+
+@media print {body.comandas-page .app .comandas-detalhe * {color:#000!important;box-shadow:none!important;}body.comandas-page .comandas-detail-balance {background:#fff!important;border:1px solid #aaa!important;}body.comandas-page .comandas-detalhe__linhas li {break-inside:avoid;}}

@@ -50,6 +50,17 @@ try {
   await pagina.locator('[data-comandas-view="list"]').click();
   assert.equal(await pagina.locator('#comandas-grade').getAttribute('data-view'),'list');
   await pagina.locator('[data-comandas-view="cards"]').click();
+  await pagina.locator('.comanda-cartao[data-comanda="7"]').click();
+  await esperarTexto('#comandas-detalhe-titulo','Comanda 7');
+  await pagina.context().grantPermissions(['clipboard-read','clipboard-write']);
+  await pagina.locator('#comandas-copiar').click();
+  assert.match(await pagina.evaluate(() => navigator.clipboard.readText()),/Comanda 7[\s\S]*Total do consumo: R\$\s*34,00/);
+  await pagina.emulateMedia({media:'print'});
+  assert.equal(await pagina.locator('.comandas-lista-card').isVisible(),false);
+  assert.equal(await pagina.locator('#btn-cobrar-comanda').isVisible(),false);
+  assert.equal(await pagina.locator('.comandas-print-only').isVisible(),true);
+  assert.equal(await pagina.locator('#comandas-detalhe-titulo').isVisible(),true);
+  await pagina.emulateMedia({media:'screen'});
   await esperarTexto('#comandas-ticket-medio','R$ 31,99');
   await esperarTexto('#comandas-maior-consumo','R$ 34,00');
   await pagina.setViewportSize({width:390,height:844});
@@ -148,6 +159,8 @@ try {
   await pagina.locator('[data-comandas-filter="vazias"]').click();
   assert.equal(await pagina.locator('.comanda-cartao').count(),1);
   assert.equal(await pagina.locator('.comanda-cartao').first().getAttribute('data-comanda'),'30');
+  await pagina.locator('.comanda-cartao[data-comanda="30"]').click();
+  await esperarTexto('#comandas-acao-pdv','Lançar no caixa');
   await pagina.locator('#comandas-limpar').click();
 
   // Recomeçar (na faixa do topo) volta aos dados de exemplo.
@@ -160,6 +173,25 @@ try {
   assert.ok((await texto('.comanda-cartao:has-text("Comanda 7")')).includes('R$ 34,00'), 'Recomeçar restaura as comandas de exemplo');
   assert.equal(await pagina.locator('.comanda-cartao', { hasText: 'Comanda 30' }).count(), 0, 'Recomeçar tira a comanda criada no teste');
 
+  // Escala: cria 25 cartões vazios no simulador, sem tocar em dados reais.
+  await pagina.evaluate(async () => {
+    for (let n=100;n<125;n++) {
+      const resp=await fetch('/api/comandas/'+n+'/abrir',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cliente:'Teste '+n})});
+      if(!resp.ok) throw Error('Falha ao preparar paginação');
+    }
+    await window.carregarComandas();
+  });
+  assert.equal(await pagina.locator('.comanda-cartao').count(),24);
+  await esperarTexto('#comandas-pagina','Página 1 de 2');
+  await pagina.locator('#comandas-proxima').click();
+  assert.equal(await pagina.locator('.comanda-cartao').count(),3);
+  await esperarTexto('#comandas-pagina','Página 2 de 2');
+  await pagina.fill('#comandas-busca','c124');
+  assert.equal(await pagina.locator('.comanda-cartao').count(),1);
+  assert.equal(await pagina.locator('.comanda-cartao').first().getAttribute('data-comanda'),'124');
+  assert.equal(await pagina.locator('#comandas-pagination').isVisible(),false);
+  await pagina.locator('#caixa-completo-recomecar').click();
+  await pagina.waitForURL('**/caixa-completo/caixas.html', {waitUntil:'domcontentloaded'});
   // A demonstração antiga não foi trocada.
   await pagina.goto(`${BASE}/caixas.html`, { waitUntil: 'domcontentloaded' });
   assert.equal(await pagina.locator('script[src="/js/preview-pdv.js"]').count(), 1, 'O PDV simulado do amigo continua em /caixas.html');
