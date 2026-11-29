@@ -92,6 +92,7 @@ async function testRetrySnapshot() {
   assert.equal(storage.size,0);
   requests.length=0;
   api.set();
+  controls['pdv-pagamento'].hidden=false; // A nova venda reabre a tela de pagamento.
   behavior=async()=>{throw Error('network');};
   await window.finalizarVendaPDV();
   assert.ok(api.state().key);
