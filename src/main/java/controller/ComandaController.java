@@ -108,9 +108,9 @@ public class ComandaController {
         List<ComandaService.ItemTransferido> itens = request.itens() == null ? List.of()
                 : request.itens().stream().map(i -> i == null ? null : new ComandaService.ItemTransferido(i.itemId(), i.quantidade())).toList();
         if (chave != null) {
-            return ResponseEntity.ok(comandaIdempotenciaService.transferir(usuario, numero, request.vendaOrigemId(), itens, chave));
+            return ResponseEntity.ok(comandaIdempotenciaService.transferir(usuario, numero, request.vendaOrigemId(), itens, chave, request.vendaDestinoEsperada()));
         }
-        return ResponseEntity.ok(comandaService.transferir(usuario, numero, request.vendaOrigemId(), itens));
+        return ResponseEntity.ok(comandaService.transferir(usuario, numero, request.vendaOrigemId(), itens, request.vendaDestinoEsperada()));
     }
 
     public record ItemTransferirRequest(long itemId, java.math.BigDecimal quantidade) {}
@@ -165,7 +165,7 @@ public class ComandaController {
                 .orElseThrow(() -> new SecurityException("Login do gerente invalido."));
     }
 
-    public record TransferirRequest(Long vendaOrigemId, List<ItemTransferirRequest> itens) {}
+    public record TransferirRequest(Long vendaOrigemId, List<ItemTransferirRequest> itens, Long vendaDestinoEsperada) {}
 
     @DeleteMapping("/{numero}")
     public ResponseEntity<Void> excluirVazia(@PathVariable int numero,

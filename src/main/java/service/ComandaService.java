@@ -103,6 +103,10 @@ public class ComandaService {
             }
             return comanda;
         }
+        return criarComanda(usuario, numero, nome);
+    }
+
+    private Comanda criarComanda(Usuario usuario, int numero, String nome) {
         Venda venda = vendaService.criarVenda(usuario, null, CanalVenda.SALAO, List.of());
         try {
             Comanda nova = new Comanda(numero, venda.getId(), usuario == null ? null : usuario.getRu(), LocalDateTime.now(clock));
@@ -194,9 +198,28 @@ public class ComandaService {
      */
     @Transactional
     public Transferencia transferir(Usuario usuario, int numeroDestino, long vendaOrigemId, List<ItemTransferido> itens) {
+        return transferir(usuario, numeroDestino, vendaOrigemId, itens, null);
+    }
+
+    @Transactional
+    public Transferencia transferir(Usuario usuario, int numeroDestino, long vendaOrigemId,
+                                    List<ItemTransferido> itens, Long vendaDestinoEsperada) {
         validarItensOperacao(itens, ItemTransferido::itemId, ItemTransferido::quantidade,
                 "TRANSFERENCIA", "Escolha o que transferir.");
-        Comanda destino = abrirOuRetomar(usuario, numeroDestino);
+        Comanda destino;
+        if (vendaDestinoEsperada == null) {
+            destino = abrirOuRetomar(usuario, numeroDestino);
+        } else {
+            var aberta = comandaRepository.buscarAbertaPorNumero(numeroDestino);
+            if (vendaDestinoEsperada == 0 && aberta.isEmpty()) {
+                Comanda.validarNumero(numeroDestino);
+                destino = criarComanda(usuario, numeroDestino, null);
+            } else if (aberta.isPresent() && aberta.get().getVendaId() == vendaDestinoEsperada) {
+                destino = aberta.get();
+            } else {
+                throw new ErroNegocioException("COMANDA_DESTINO_ALTERADA", "A comanda de destino mudou. Confira o cliente antes de transferir.");
+            }
+        }
         if (destino.getVendaId() == vendaOrigemId) {
             throw new ErroNegocioException("TRANSFERENCIA_MESMA_COMANDA", "Os itens já estão na comanda " + numeroDestino + ".");
         }

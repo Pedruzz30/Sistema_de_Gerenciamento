@@ -43,7 +43,7 @@ async function testarMutacao(tipo) {
     'pdv-retirar-gerente-senha':{value:'senha'}
   };
   const env={document:{getElementById:id=>nodes[id]||botao,querySelectorAll:()=>campos},
-    fetch:async(...a)=>{requests.push(a);return strategy(...a);},
+    fetch:async(...a)=>{if(a[0]==='/api/comandas')return {ok:true,json:async()=>[{numero:12,vendaId:92}]};requests.push(a);return strategy(...a);},
     mostrarAlert:(...a)=>alerts.push(a),limparAlert(){},setLoading:(b,v)=>b.disabled=v,
     fecharModal(){aberta=false;},focarLeituraPDV(){},renderCarrinho(){},renderCardapio(){},atualizarComandaPDV(){},
     safeReadErrorMessage:async()=> 'Recusa',numeroComandaPDV:()=>null,formatarMoedaPDV:String};
@@ -59,10 +59,12 @@ async function testarMutacao(tipo) {
   const api=new Function(...Object.keys(env),code)(...Object.values(env));
   const first=api.confirm();
   await api.confirm();
+  await Promise.resolve();
   api.close();
   assert.equal(requests.length,1);
   assert.match(requests[0][1].headers['Idempotency-Key'],new RegExp('^pdv-'+tipo+'-'));
   assert.equal(JSON.parse(requests[0][1].body).vendaOrigemId,91);
+  if(tipo==='transferir')assert.equal(JSON.parse(requests[0][1].body).vendaDestinoEsperada,92);
   assert.equal(aberta,true);
   assert.equal(camposModal.inert,true);
   resolve({ok:false,status:503});

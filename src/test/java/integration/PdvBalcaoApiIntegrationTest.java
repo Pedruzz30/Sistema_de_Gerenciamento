@@ -253,9 +253,24 @@ class PdvBalcaoApiIntegrationTest {
             assertEquals(null, totalComanda(destino));
         }
 
+        // Um terminal que observou um cartao antigo nao pode transferir para o novo cliente.
+        long destinoAntigo = json(assertOk(post("/api/comandas/" + destino + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
+        assertOk(delete("/api/comandas/" + destino, caixa));
+        long destinoNovo = json(assertOk(post("/api/comandas/" + destino + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
+        assertTrue(destinoNovo != destinoAntigo);
+        for (long esperado : new long[]{destinoAntigo, 0L}) {
+            assertTrue(postIdempotente("/api/comandas/" + destino + "/transferir", Map.of(
+                    "vendaOrigemId", vendaOrigem, "vendaDestinoEsperada", esperado,
+                    "itens", List.of(Map.of("itemId", item, "quantidade", "1"))), caixa,
+                    "destino-antigo-" + vendaOrigem + "-" + esperado).getStatusCode().is4xxClientError());
+            assertBig("15", totalComanda(origem));
+            assertBig("0", totalComanda(destino));
+        }
+
         // Uma das 3 latas foi para a mesa do lado.
         String rotaParcial = "/api/comandas/" + destino + "/transferir";
-        var corpoParcial = Map.of("vendaOrigemId", vendaOrigem, "itens", List.of(Map.of("itemId", item, "quantidade", "1")));
+        var corpoParcial = Map.of("vendaOrigemId", vendaOrigem, "vendaDestinoEsperada", destinoNovo,
+                "itens", List.of(Map.of("itemId", item, "quantidade", "1")));
         String chaveParcial = "comanda-transferir-parte-" + vendaOrigem;
         JsonNode parte = json(assertOk(postIdempotente(rotaParcial, corpoParcial, caixa, chaveParcial)));
         assertEquals(parte, json(assertOk(postIdempotente(rotaParcial, corpoParcial, caixa, chaveParcial))),

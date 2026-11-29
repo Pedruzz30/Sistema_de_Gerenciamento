@@ -36,10 +36,13 @@ public class ComandaIdempotenciaService {
 
     @Transactional
     public ComandaService.Transferencia transferir(Usuario usuario, int numero, long venda,
-                                                   List<ComandaService.ItemTransferido> itens, String chave) {
-        return executar("COMANDA_TRANSFERIR", venda, chave,
-                Arrays.asList(usuario.getRu(), numero, venda, itens),
-                ComandaService.Transferencia.class, () -> comandas.transferir(usuario, numero, venda, itens));
+                                                   List<ComandaService.ItemTransferido> itens, String chave,
+                                                   Long vendaDestinoEsperada) {
+        // Mantem o hash de clientes antigos, que nao enviavam a identidade do destino.
+        Object payload = vendaDestinoEsperada == null ? Arrays.asList(usuario.getRu(), numero, venda, itens)
+                : Arrays.asList(usuario.getRu(), numero, venda, itens, vendaDestinoEsperada);
+        return executar("COMANDA_TRANSFERIR", venda, chave, payload,
+                ComandaService.Transferencia.class, () -> comandas.transferir(usuario, numero, venda, itens, vendaDestinoEsperada));
     }
 
     @Transactional

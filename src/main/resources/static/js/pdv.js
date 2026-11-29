@@ -1859,10 +1859,20 @@ async function confirmarTransferenciaPDV() {
   setLoading(botao, true);
   try {
     const origem = pdvComandaAtual;
+    const consulta = await fetch('/api/comandas');
+    if (!consulta.ok) {
+      mostrarAlert('alert-pdv-transferir', 'Não foi possível conferir o destino. Nenhum item foi transferido.', 'error');
+      return;
+    }
+    const abertas = await consulta.json();
+    if (!Array.isArray(abertas)) throw Error('Lista de comandas inválida');
+    const encontrada = abertas.find(c => Number(c.numero) === destino);
+    const vendaDestinoEsperada = encontrada ? Number(encontrada.vendaId) : 0;
+    if (encontrada && (!Number.isSafeInteger(vendaDestinoEsperada) || vendaDestinoEsperada <= 0)) throw Error('Destino inválido');
     const resp = await fetch(`/api/comandas/${destino}/transferir`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': gerarIdempotencyKeyPDV('transferir') },
-      body: JSON.stringify({ vendaOrigemId, itens: itens.map(({itemId,quantidade})=>({itemId,quantidade})) })
+      body: JSON.stringify({ vendaOrigemId, vendaDestinoEsperada, itens: itens.map(({itemId,quantidade})=>({itemId,quantidade})) })
     });
     if (!resp.ok) {
       if (!recusaClaraComandaPDV(resp.status)) { avisarMutacaoIncertaPDV('transferir'); return; }
