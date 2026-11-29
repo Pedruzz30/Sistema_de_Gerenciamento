@@ -1,0 +1,70 @@
+/* Comandas — painel operacional, isolado da interface de caixa e de pagamentos. */
+body.comandas-page .app .main.page {display:flex;flex-direction:column;min-width:0;width:100%;padding:0;overflow:visible;}
+body.comandas-page .app .main-body.content,
+body.comandas-page .app.stockos-shell-v2 .main-body.content {width:100%;max-width:1680px;min-width:0;box-sizing:border-box;margin:0 auto;padding:22px clamp(16px,2vw,32px) 36px;}
+body.comandas-page .app .comandas-section-heading {display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:0 0 14px;}
+body.comandas-page .comandas-kicker {display:block;font-size:10px;letter-spacing:.12em;font-weight:700;color:var(--ink-3);margin-bottom:5px;}
+body.comandas-page .comandas-section-heading h2,body.comandas-page .comandas-detail-heading h2 {margin:0;font:700 20px/1.2 var(--font-ui,inherit);letter-spacing:-.025em;color:var(--ink);}
+body.comandas-page .comandas-live {display:inline-flex;align-items:center;gap:7px;color:var(--ink-3);font-size:12px;}
+body.comandas-page .comandas-live>span {width:7px;height:7px;border-radius:50%;background:var(--ok);}
+body.comandas-page .app #comandas-resumo,body.comandas-page .app.stockos-shell-v2 #comandas-resumo {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 20px;}
+body.comandas-page .app #comandas-resumo .page-summary-card,body.comandas-page .app.stockos-shell-v2 #comandas-resumo .page-summary-card {display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:14px 16px;min-width:0;min-height:112px;border:1px solid var(--rule);border-radius:12px;background:var(--paper-raised);box-shadow:none;}
+body.comandas-page .comandas-metric-head {display:flex;justify-content:space-between;align-items:center;gap:8px;}
+body.comandas-page .comandas-metric-icon {display:grid;place-items:center;width:30px;height:30px;flex:0 0 30px;border-radius:8px;background:var(--paper-sunk);color:var(--ink-2);}
+body.comandas-page .comandas-metric-icon svg {width:17px;height:17px;}
+body.comandas-page .app #comandas-resumo .page-summary-label {font-size:12px;line-height:1.3;font-weight:600;letter-spacing:0;text-transform:none;}
+body.comandas-page .app #comandas-resumo .page-summary-value {font-family:var(--font-ui,inherit);font-size:clamp(20px,2vw,29px);line-height:1.1;font-weight:720;letter-spacing:-.035em;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+body.comandas-page #comandas-resumo .page-summary-sub {font-size:11px;color:var(--ink-3);line-height:1.4;overflow-wrap:anywhere;margin:0;}
+body.comandas-page #comandas-resumo [data-metric="1"] .comandas-metric-icon {background:var(--accent-soft);color:var(--accent-ink);}
+body.comandas-page .app .comandas-layout,body.comandas-page .app.stockos-shell-v2 .comandas-layout {display:grid;grid-template-columns:minmax(0,1.65fr) minmax(310px,1fr);align-items:start;gap:16px;margin:0;}
+body.comandas-page .app .comandas-lista-card,body.comandas-page .app .comandas-detalhe {border:1px solid var(--rule);background:var(--paper-raised);border-radius:12px;min-width:0;margin:0;overflow:hidden;}
+body.comandas-page .app .comandas-lista-card .table-header,body.comandas-page .app.stockos-shell-v2 .comandas-lista-card .table-header {display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:18px;background:var(--paper-raised);border-bottom:1px solid var(--rule);}
+body.comandas-page .comandas-list-heading {display:flex;justify-content:space-between;align-items:flex-start;gap:8px;min-width:0;}
+body.comandas-page .app .comandas-list-heading .table-title {margin:0;font-size:18px;line-height:1.3;font-weight:700;letter-spacing:-.025em;}
+body.comandas-page .comandas-list-heading p {margin:4px 0 0;font-size:12px;line-height:1.4;color:var(--ink-3);}
+body.comandas-page .comandas-list-heading .table-count {white-space:nowrap;flex-shrink:0;}
+body.comandas-page .comandas-search-wrap {position:relative;min-width:0;width:100%;}
+body.comandas-page .comandas-search-wrap svg {position:absolute;width:18px;height:18px;top:50%;left:13px;transform:translateY(-50%);color:var(--ink-3);pointer-events:none;}
+body.comandas-page .app .comandas-search-wrap .comandas-busca,body.comandas-page .app.stockos-shell-v2 .comandas-search-wrap .comandas-busca {width:100%;max-width:none;min-height:44px;padding:10px 12px 10px 39px;margin:0;background:var(--paper);border-radius:8px;font-size:14px;}
+body.comandas-page .app .comandas-grade,body.comandas-page .app.stockos-shell-v2 .comandas-grade {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(205px,100%),1fr));align-items:stretch;gap:12px;padding:16px;min-height:242px;align-content:start;}
+body.comandas-page .comandas-grade>.empty {grid-column:1/-1;min-height:170px;display:grid;place-items:center;padding:20px;text-align:center;color:var(--ink-3);}
+body.comandas-page .app .comanda-cartao,body.comandas-page .app.stockos-shell-v2 .comanda-cartao {display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:10px;padding:15px;min-height:164px;border:1px solid var(--rule);border-radius:10px;color:var(--ink);background:var(--paper-raised);box-shadow:none;transition:border-color .15s,background .15s;}
+body.comandas-page .app .comanda-cartao:hover,body.comandas-page .app .comanda-cartao--ativa,body.comandas-page .app.stockos-shell-v2 .comanda-cartao--ativa {border-color:var(--accent);background:var(--accent-soft);}
+body.comandas-page .app .comanda-cartao:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+body.comandas-page .comanda-cartao__top {display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;}
+body.comandas-page .app .comanda-cartao__numero {font-weight:700;font-size:13px;color:var(--ink);}
+body.comandas-page .comanda-cartao__status {display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:650;line-height:1.2;padding:4px 7px;border-radius:999px;background:var(--ok-soft);color:var(--green-text,var(--ok));white-space:nowrap;}
+body.comandas-page .comanda-cartao__status::before {content:"";width:5px;height:5px;background:currentColor;border-radius:50%;}
+body.comandas-page .app .comanda-cartao__cliente {font-size:14px;font-weight:600;line-height:1.35;overflow-wrap:anywhere;}
+body.comandas-page .comanda-cartao__balance {display:grid;gap:4px;margin-top:2px;}
+body.comandas-page .comanda-cartao__balance>span {font-size:11px;color:var(--ink-3);}
+body.comandas-page .app .comanda-cartao__total {font-size:24px;line-height:1.1;letter-spacing:-.035em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+body.comandas-page .app .comanda-cartao__info {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:9px;border-top:1px solid var(--rule);font-size:11px;color:var(--ink-3);}
+body.comandas-page .comanda-cartao__arrow {margin-left:auto;font-size:16px;line-height:1;color:var(--accent-ink);}
+body.comandas-page .app .comandas-detalhe,body.comandas-page .app.stockos-shell-v2 .comandas-detalhe {padding:0;position:static;scroll-margin:16px;}
+body.comandas-page .comandas-detail-heading {padding:18px;border-bottom:1px solid var(--rule);}
+body.comandas-page .comandas-detail-heading h2 {font-size:17px;}
+body.comandas-page #comandas-detalhe-vazio:not([hidden]) {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;min-height:240px;padding:24px 18px;}
+body.comandas-page .comandas-empty-icon {display:grid;place-items:center;width:48px;height:48px;border:1px solid var(--rule);border-radius:12px;background:var(--paper-sunk);color:var(--ink-3);margin-bottom:6px;}
+body.comandas-page .comandas-empty-icon svg {width:26px;height:26px;}
+body.comandas-page .comandas-detalhe__vazio p {margin:0;max-width:245px;font-size:12px;line-height:1.5;color:var(--ink-3);}
+body.comandas-page #comandas-detalhe-conteudo {padding:18px;min-width:0;}
+body.comandas-page #comandas-detalhe-conteudo[hidden],body.comandas-page #comandas-detalhe-vazio[hidden] {display:none!important;}
+body.comandas-page .app .comandas-detalhe__cliente {margin:8px 0 4px;font-size:15px;}
+body.comandas-page .comandas-detail-balance {display:grid;gap:6px;padding:15px;margin:15px 0;border:1px solid var(--rule);background:var(--paper-sunk);border-radius:10px;}
+body.comandas-page .comandas-detail-balance>span {color:var(--ink-3);font-size:12px;}
+body.comandas-page .app .comandas-detalhe__total {font-size:30px;line-height:1.15;color:var(--ink);font-weight:750;letter-spacing:-.035em;}
+body.comandas-page .app .comandas-detalhe__cobrar {display:flex;justify-content:space-between;min-height:44px;margin:6px 0 0;padding:10px 14px;background:var(--accent-ink);border-color:var(--accent-ink);color:white;border-radius:8px;}
+body.comandas-page .comandas-items-title {margin:0;font-size:13px;font-weight:700;}
+body.comandas-page .app .comandas-detalhe__linhas {margin:8px 0 14px;max-height:min(320px,40vh);}
+body.comandas-page .comandas-detalhe__linhas li>span:last-child {white-space:nowrap;font-variant-numeric:tabular-nums;}
+body.comandas-page .comandas-detalhe__nome {border-top:1px solid var(--rule);padding-top:14px;margin:14px 0 0;gap:8px;}
+body.comandas-page .comandas-ajuda {margin:16px 0 0;padding:15px 18px;}
+@media(max-width:1150px) {body.comandas-page .app .comandas-layout,body.comandas-page .app.stockos-shell-v2 .comandas-layout {grid-template-columns:minmax(0,1fr);}}
+@media(max-width:760px) {body.comandas-page .app .main-body.content,body.comandas-page .app.stockos-shell-v2 .main-body.content {padding:16px 14px 28px;}body.comandas-page .app #comandas-resumo,body.comandas-page .app.stockos-shell-v2 #comandas-resumo {grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;}body.comandas-page .app #comandas-resumo .page-summary-card,body.comandas-page .app.stockos-shell-v2 #comandas-resumo .page-summary-card {min-height:106px;padding:12px;gap:7px;}body.comandas-page .app .comandas-grade,body.comandas-page .app.stockos-shell-v2 .comandas-grade {grid-template-columns:repeat(auto-fill,minmax(min(145px,100%),1fr));gap:9px;padding:12px;}body.comandas-page .app .comanda-cartao,body.comandas-page .app.stockos-shell-v2 .comanda-cartao {padding:11px;min-height:158px;}body.comandas-page .app .comandas-lista-card .table-header,body.comandas-page .app.stockos-shell-v2 .comandas-lista-card .table-header {padding:14px;}body.comandas-page .comandas-metric-icon {width:25px;height:25px;flex-basis:25px;}body.comandas-page .app .comanda-cartao__total {font-size:21px;}}
+@media(max-width:340px) {body.comandas-page .app .comandas-grade,body.comandas-page .app.stockos-shell-v2 .comandas-grade {grid-template-columns:1fr;}}
+@media(prefers-reduced-motion:reduce) {body.comandas-page .comanda-cartao {transition:none;}}
+
+/* O cabeçalho não pode encobrir a cobrança ao rolar até o detalhe no celular. */
+body.comandas-page .app .main.page > .topbar.header,
+body.comandas-page .app.stockos-shell-v2 .main.page > .topbar.header {position:relative;top:auto;}

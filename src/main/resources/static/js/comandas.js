@@ -64,18 +64,28 @@ async function carregarComandas() {
   }
 }
 
+// Ícones estáticos: nenhum valor de cliente é interpolado em SVG.
+const metricIcon = name => {
+  const shapes = {
+    ticket: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M15 6v3m0 3v1m0 3v2"/>',
+    wallet: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M21 10h-6a2 2 0 0 0 0 4h6"/>',
+    box: '<path d="m12 3 9 5-9 5-9-5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'
+  };
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + (shapes[name] || '') + '</svg>';
+};
 function renderResumo() {
   const total = comandas.reduce((soma, c) => soma + Number(c.total || 0), 0);
   const itens = comandas.reduce((soma, c) => soma + Number(c.itens || 0), 0);
   const maisAntiga = comandas.reduce((antiga, c) => (!antiga || new Date(c.abertaEm) < new Date(antiga.abertaEm) ? c : antiga), null);
   document.getElementById('comandas-resumo').innerHTML = [
-    { label: 'Abertas', value: comandas.length, sub: comandas.length === 1 ? 'mesa consumindo agora' : 'mesas consumindo agora' },
-    { label: 'Em aberto', value: moeda(total), sub: 'a receber quando pagarem' },
-    { label: 'Itens lançados', value: quantidade(itens), sub: 'em todas as comandas abertas' },
-    { label: 'Mais antiga', value: maisAntiga ? `Comanda ${maisAntiga.numero}` : '—', sub: maisAntiga ? (maisAntiga.cliente ? maisAntiga.cliente + ' · ' : '') + 'aberta ' + tempoAberta(maisAntiga.abertaEm) : 'nenhuma aberta' }
-  ].map(card => `
-    <div class="page-summary-card">
-      <div class="page-summary-label">${card.label}</div>
+    { icon: 'ticket', label: 'Abertas', value: comandas.length, sub: comandas.length === 1 ? 'mesa consumindo agora' : 'mesas consumindo agora' },
+    { icon: 'wallet', label: 'Em aberto', value: moeda(total), sub: 'a receber quando pagarem' },
+    { icon: 'box', label: 'Itens lançados', value: quantidade(itens), sub: 'em todas as comandas abertas' },
+    { icon: 'clock', label: 'Mais antiga', value: maisAntiga ? `Comanda ${maisAntiga.numero}` : '—', sub: maisAntiga ? (maisAntiga.cliente ? maisAntiga.cliente + ' · ' : '') + 'aberta ' + tempoAberta(maisAntiga.abertaEm) : 'nenhuma aberta' }
+  ].map((card, index) => `
+    <div class="page-summary-card comandas-metric" data-metric="${index}">
+      <div class="comandas-metric-head"><div class="page-summary-label">${card.label}</div><span class="comandas-metric-icon" aria-hidden="true">${metricIcon(card.icon)}</span></div>
       <div class="page-summary-value">${escapeHtml(String(card.value))}</div>
       <div class="page-summary-sub">${escapeHtml(card.sub)}</div>
     </div>`).join('');
@@ -101,10 +111,10 @@ function renderGrade() {
   }
   grade.innerHTML = visiveis.map(c => `
     <button type="button" class="comanda-cartao${c.numero === selecionada ? ' comanda-cartao--ativa' : ''}" data-comanda="${c.numero}" aria-pressed="${c.numero === selecionada}">
-      <span class="comanda-cartao__numero">Comanda ${c.numero}</span>
-      ${c.cliente ? `<span class="comanda-cartao__cliente">${escapeHtml(c.cliente)}</span>` : ''}
-      <strong class="comanda-cartao__total">${moeda(c.total)}</strong>
-      <span class="comanda-cartao__info">${quantidade(c.itens)} ${Number(c.itens) === 1 ? 'item' : 'itens'} · aberta ${tempoAberta(c.abertaEm)}</span>
+      <span class="comanda-cartao__top"><span class="comanda-cartao__numero">Comanda ${c.numero}</span><span class="comanda-cartao__status">Aberta</span></span>
+      <span class="comanda-cartao__cliente">${c.cliente ? escapeHtml(c.cliente) : 'Sem nome'}</span>
+      <span class="comanda-cartao__balance"><span>Consumo</span><strong class="comanda-cartao__total">${moeda(c.total)}</strong></span>
+      <span class="comanda-cartao__info"><span>${quantidade(c.itens)} ${Number(c.itens) === 1 ? 'item' : 'itens'}</span><span>${tempoAberta(c.abertaEm)}</span><span class="comanda-cartao__arrow" aria-hidden="true">→</span></span>
     </button>`).join('');
   if (focoAnterior) [...grade.querySelectorAll('[data-comanda]')].find(card => card.dataset.comanda === focoAnterior)?.focus({ preventScroll: true });
 }

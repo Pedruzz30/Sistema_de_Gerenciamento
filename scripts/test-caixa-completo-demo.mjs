@@ -27,6 +27,31 @@ try {
   await pagina.locator('#nav-items a[href="/comandas.html"]').click();
   await pagina.waitForURL('**/caixa-completo/comandas.html', { waitUntil: 'domcontentloaded' });
   await pagina.locator('.comanda-cartao', { hasText: 'Comanda 7' }).waitFor();
+  // Geometria desktop: quatro indicadores na mesma linha, área operacional larga.
+  await pagina.locator('link[data-stockos-comandas-refinement]').waitFor({state:'attached'});
+  await pagina.waitForFunction(() => {
+    const cards = [...document.querySelectorAll('#comandas-resumo .page-summary-card')];
+    return cards.length === 4 && cards.every(c => Math.abs(c.getBoundingClientRect().top - cards[0].getBoundingClientRect().top) < 2);
+  });
+  assert.ok(await pagina.evaluate(() => document.querySelector('.main-body.content').clientWidth >= document.querySelector('.main.page').clientWidth * .94));
+  assert.ok(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  await pagina.setViewportSize({width:390,height:844});
+  await pagina.waitForFunction(() => {
+    const cards = [...document.querySelectorAll('#comandas-resumo .page-summary-card')];
+    return cards.length === 4 && Math.abs(cards[0].getBoundingClientRect().top-cards[1].getBoundingClientRect().top)<2 && cards[2].getBoundingClientRect().top>cards[0].getBoundingClientRect().top;
+  });
+  assert.ok(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  await pagina.locator('.comanda-cartao', {hasText:'Comanda 7'}).click();
+  await esperarTexto('#comandas-detalhe-titulo','Comanda 7');
+  assert.equal(await pagina.locator('#btn-cobrar-comanda').isEnabled(),true);
+  await pagina.locator('#btn-cobrar-comanda').scrollIntoViewIfNeeded();
+  assert.ok(await pagina.evaluate(() => {
+    const el = document.querySelector('#btn-cobrar-comanda');
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width/2, r.top + r.height/2);
+    return r.top >= 0 && r.bottom <= innerHeight && (hit === el || el.contains(hit));
+  }), 'Cobrança no celular deve estar visível e sem sobreposição');
+  await pagina.setViewportSize({width:1366,height:768});
   await pagina.goto(`${BASE}/comandas-demo.html`, { waitUntil: 'domcontentloaded' });
   await pagina.waitForURL('**/caixa-completo/comandas.html', { waitUntil: 'domcontentloaded' });
   await pagina.locator('.comanda-cartao', { hasText: 'Comanda 7' }).waitFor();
