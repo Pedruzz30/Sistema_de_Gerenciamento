@@ -78,6 +78,38 @@ public class IntegracaoCaixaLegadoService {
         return pagamentos;
     }
 
+    /**
+     * Verificação conservadora de registros de idempotência antigos, que não
+     * incluíam pagamentos. Sem evidência persistida não é seguro aceitar o replay.
+     * A comparação é por multiconjunto: preserva parcelas repetidas sem depender
+     * da ordenação do repositório.
+     */
+    boolean pagamentosCorrespondemAoRegistrado(Venda venda, List<PagamentoInput> informados) {
+        if (vendaPagamentoRepository == null || venda.getValorTotal() == null) return false;
+        List<VendaPagamento> registrados = vendaPagamentoRepository.listarPorVenda(venda.getId());
+        if (registrados == null || registrados.isEmpty()) return false;
+        List<PagamentoInput> esperados;
+        try {
+            esperados = validarPagamentos(venda.getValorTotal().setScale(ESCALA, RoundingMode.HALF_UP), informados);
+        } catch (ErroNegocioException | IllegalArgumentException e) {
+            return false;
+        }
+        List<PagamentoInput> restantes = new ArrayList<>();
+        for (VendaPagamento p : registrados) {
+            restantes.add(new PagamentoInput(p.getForma(), p.getValor(), p.getValorRecebido(), normalizarNsu(p.getNsu())));
+        }
+        for (PagamentoInput esperado : esperados) {
+            PagamentoInput normalizado = new PagamentoInput(esperado.forma(), esperado.valor(),
+                    esperado.valorRecebido(), normalizarNsu(esperado.nsu()));
+            if (!restantes.remove(normalizado)) return false;
+        }
+        return restantes.isEmpty();
+    }
+
+    private static String normalizarNsu(String nsu) {
+        return nsu == null || nsu.isBlank() ? null : nsu.trim();
+    }
+
     /** Compatibilidade: venda inteira em dinheiro. */
     @Transactional
     public void registrarVendaConsolidada(Usuario usuario,

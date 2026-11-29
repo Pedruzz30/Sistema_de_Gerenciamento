@@ -127,7 +127,9 @@ public class FinalizacaoVendaService {
         Venda venda = vendaRepository.buscarPorIdComLock(vendaId)
                 .orElseThrow(() -> new ErroNegocioException("VENDA_NAO_ENCONTRADA", "Venda nao encontrada."));
         List<VendaItem> itens = vendaItemRepository.listarAtivosPorVenda(venda.getId());
-        String payloadHash = calcularPayloadHash(criarPayloadFinalizacao(venda, itens, numeroCaixaLegado));
+        String payloadLegado = criarPayloadFinalizacao(venda, itens, numeroCaixaLegado);
+        String hashLegado = calcularPayloadHash(payloadLegado);
+        String payloadHash = hashFinalizacaoComPagamentos(payloadLegado, pagamentos);
 
         LOGGER.info(
                 "Iniciando finalizacao de venda. venda={} filial={} idempotencyKey={} itens={} caixaLegado={}",
@@ -143,7 +145,7 @@ public class FinalizacaoVendaService {
                 .buscar(venda.getFilialId(), OPERACAO_FINALIZAR_VENDA, chave)
                 .orElse(null);
         if (registroExistente != null) {
-            return resolverRegistroIdempotente(registroExistente, payloadHash);
+            return resolverRegistroIdempotente(registroExistente, payloadHash, hashLegado, venda, pagamentos);
         }
         RegistroIdempotencia registro = reservarIdempotencia(venda.getFilialId(), chave, payloadHash, venda.getId());
 
@@ -500,9 +502,21 @@ for (VendaItem item : itens) {
         return movimentos;
     }
 
-    private Venda resolverRegistroIdempotente(RegistroIdempotencia registro, String payloadHash) {
+    private Venda resolverRegistroIdempotente(
+            RegistroIdempotencia registro, String payloadHash, String hashLegado, Venda venda,
+            List<IntegracaoCaixaLegadoService.PagamentoInput> pagamentos) {
+        if (!Objects.equals(registro.getRecursoId(), venda.getId())) {
+            throw new ConflitoIdempotenciaException("Mesma chave de idempotencia pertence a outra venda.");
+        }
         if (!registro.mesmoPayload(payloadHash)) {
-            throw new ConflitoIdempotenciaException("Mesma chave de idempotencia foi reutilizada com payload diferente.");
+            // Registros anteriores à inclusão dos pagamentos no hash continuam válidos
+            // somente quando os pagamentos persistidos comprovam a equivalência.
+            if (!registro.mesmoPayload(hashLegado)) {
+                throw new ConflitoIdempotenciaException("Mesma chave de idempotencia foi reutilizada com payload diferente.");
+            }
+            if (registro.estaConcluida() && !integracaoCaixaLegadoService.pagamentosCorrespondemAoRegistrado(venda, pagamentos)) {
+                throw new ConflitoIdempotenciaException("Nao foi possivel comprovar que os pagamentos correspondem a tentativa original. Confira a venda registrada.");
+            }
         }
         if (registro.estaProcessando()) {
             throw new ErroNegocioException(
@@ -589,6 +603,41 @@ for (VendaItem item : itens) {
 
     return payload.toString();
 }
+
+    /**
+     * Assinatura v2: inclui todos os dados financeiros enviados, além do contexto
+     * original. Comprimentos explícitos evitam ambiguidade de separadores no NSU.
+     */
+    static String hashFinalizacaoComPagamentos(String payloadLegado,
+            List<IntegracaoCaixaLegadoService.PagamentoInput> pagamentos) {
+        StringBuilder payload = new StringBuilder("FINALIZACAO_V2|");
+        anexarCampo(payload, payloadLegado);
+        if (pagamentos == null || pagamentos.isEmpty()) {
+            anexarCampo(payload, "IMPLICITO");
+        } else {
+            anexarCampo(payload, Integer.toString(pagamentos.size()));
+            for (var pagamento : pagamentos) {
+                if (pagamento == null) {
+                    anexarCampo(payload, null);
+                    continue;
+                }
+                anexarCampo(payload, pagamento.forma() == null ? null : pagamento.forma().name());
+                anexarCampo(payload, decimalCanonico(pagamento.valor()));
+                anexarCampo(payload, decimalCanonico(pagamento.valorRecebido()));
+                anexarCampo(payload, pagamento.nsu() == null || pagamento.nsu().isBlank() ? null : pagamento.nsu().trim());
+            }
+        }
+        return calcularPayloadHash(payload.toString());
+    }
+
+    private static String decimalCanonico(BigDecimal valor) {
+        return valor == null ? null : valor.stripTrailingZeros().toPlainString();
+    }
+
+    private static void anexarCampo(StringBuilder payload, String valor) {
+        if (valor == null) payload.append("-1:");
+        else payload.append(valor.length()).append(':').append(valor);
+    }
 
     private static String calcularPayloadHash(String payload) {
         try {
