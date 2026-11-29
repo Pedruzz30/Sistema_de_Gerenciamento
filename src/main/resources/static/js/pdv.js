@@ -1171,11 +1171,17 @@ async function finalizarVendaPDV() {
       body: tentativa.corpo
     });
     if (!resp.ok) {
+      let codigo = null;
+      if (resp.status === 409) {
+        try { codigo = (await resp.clone().json())?.codigo; } catch { /* conflito sem identificação permanece incerto */ }
+      }
       const msg = await safeReadErrorMessage(resp, 'Erro ao finalizar venda.');
-      // Depois de uma resposta incerta, uma recusa posterior não prova que
-      // a primeira requisição falhou. Conflitos/timeouts também são conservadores.
+      // Apenas rejeições de negócio conhecidas e na primeira tentativa liberam
+      // o pedido. Depois de uma resposta incerta, conserve chave e corpo.
+      const conflitoDefinitivo = resp.status === 409 &&
+        ['PRECO_VARIACAO_ALTERADO','FICHA_PUBLICADA_ALTERADA'].includes(codigo);
       const recusaClara = !repeticao && resp.status >= 400 && resp.status < 500 &&
-        ![408,409,425,429].includes(resp.status);
+        (![408,409,425,429].includes(resp.status) || conflitoDefinitivo);
       if (recusaClara) {
         limparPendenciaComandaPDV(tentativa.chave);
         pdvTentativaFinalizacao = null;

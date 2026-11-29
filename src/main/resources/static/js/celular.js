@@ -16,6 +16,34 @@ let leitor = null;
 let avisoTimer = null;
 let tentativaPedido = null;
 let enviandoPedido = false;
+let versaoSessao = 0;
+let saindo = false;
+
+function sessaoAtual(versao) {
+  if (versao !== versaoSessao) {
+    const erro = new Error('Sessão anterior encerrada.');
+    erro.status = 401;
+    throw erro;
+  }
+}
+
+function trocarSessao(novo) {
+  versaoSessao++;
+  atendente = novo;
+  comanda = null;
+  pedido = [];
+  tentativaPedido = null;
+  enviandoPedido = false;
+  cardapio = [];
+  teclas = [];
+  fecharCamera();
+  $('cliente-comanda').value = '';
+  $('busca').value = '';
+  $('comanda-linhas').innerHTML = '';
+  $('comandas-lista').innerHTML = '';
+  renderPedido();
+  aviso('');
+}
 
 const moeda = valor => Number(valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const escapeHtml = texto => String(texto ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -23,11 +51,18 @@ const semAcento = texto => String(texto || '').normalize('NFD').replace(/[̀-ͯ]
 const qtdTexto = q => String(Number(q)).replace('.', ',');
 
 async function api(caminho, opcoes) {
-  const resp = await fetch(caminho, Object.assign({ headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin' }, opcoes || {}));
+  const versao = versaoSessao;
+  let resp;
+  try {
+    resp = await fetch(caminho, Object.assign({ headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin' }, opcoes || {}));
+  } catch (erro) { sessaoAtual(versao); throw erro; }
+  sessaoAtual(versao);
   if (resp.status === 401) {
-    atendente = null;
-    mostrarTela('entrar');
-    carregarOperadores();
+    if (caminho !== '/api/auth/celular/entrar' && caminho !== '/api/auth/celular/operadores') {
+      trocarSessao(null);
+      mostrarTela('entrar');
+      carregarOperadores();
+    }
     const erro = new Error('Entre de novo com o seu PIN.');
     erro.status = 401;
     throw erro;
@@ -35,12 +70,17 @@ async function api(caminho, opcoes) {
   if (!resp.ok) {
     let corpo = {};
     try { corpo = await resp.json(); } catch (e) { corpo = {}; }
+    sessaoAtual(versao);
     const erro = new Error(corpo.erro || corpo.mensagem || 'Não deu certo. Tente de novo.');
     erro.status = resp.status;
     erro.codigo = corpo.codigo;
     throw erro;
   }
-  return resp.status === 204 ? null : resp.json();
+  let resultado;
+  try { resultado = resp.status === 204 ? null : await resp.json(); }
+  catch (erro) { sessaoAtual(versao); throw erro; }
+  sessaoAtual(versao);
+  return resultado;
 }
 
 function aviso(texto, tipo) {
@@ -61,12 +101,14 @@ function mostrarTela(nome) {
 // ── Entrar ──────────────────────────────────────────────────────────────
 
 async function carregarOperadores() {
+  const versao = versaoSessao;
   try {
     const lista = await api('/api/auth/celular/operadores');
     $('operadores').innerHTML = lista.length
       ? lista.map(o => `<button type="button" class="operador" data-ru="${o.ru}">${escapeHtml(o.nome)}</button>`).join('')
       : '<p class="nota">Ninguém tem PIN ainda. No notebook, cada atendente cria o seu PIN ao entrar.</p>';
   } catch (erro) {
+    if (versao !== versaoSessao) return;
     $('operadores').innerHTML = `<p class="nota">${escapeHtml(erro.message)}</p>`;
   }
   $('pin-form').hidden = true;
@@ -85,46 +127,54 @@ function escolherOperador(botao) {
 async function entrar(event) {
   event.preventDefault();
   const pin = $('pin').value.trim();
+  if (saindo || $('btn-entrar').disabled || atendente) return;
   if (!operadorEscolhido || !/^\d{4,6}$/.test(pin)) {
     aviso('Digite o seu PIN (4 a 6 números).', 'erro');
     return;
   }
   $('btn-entrar').disabled = true;
+  let versao = ++versaoSessao;
   try {
     const usuario = await api('/api/auth/celular/entrar', { method: 'POST', body: JSON.stringify({ ru: operadorEscolhido, pin }) });
-    atendente = { ru: usuario.ru, nome: `${usuario.nome} ${usuario.sobrenome || ''}`.trim() };
+    trocarSessao({ ru: usuario.ru, nome: `${usuario.nome} ${usuario.sobrenome || ''}`.trim() });
+    versao = versaoSessao;
     aviso('');
     await iniciar();
   } catch (erro) {
-    $('pin').value = '';
-    aviso(erro.message, 'erro');
-    $('pin').focus();
+    if (versao === versaoSessao) {
+      trocarSessao(null);
+      mostrarTela('entrar');
+      $('pin').value = '';
+      aviso(erro.message, 'erro');
+      $('pin').focus();
+    }
   } finally {
     $('btn-entrar').disabled = false;
   }
 }
 
 async function iniciar() {
+  const versao = versaoSessao;
   $('quem').textContent = atendente.nome;
   const [opcoes, rapidas] = await Promise.all([api('/api/pdv/teclas/opcoes'), api('/api/pdv/teclas')]);
+  sessaoAtual(versao);
   cardapio = opcoes;
   teclas = rapidas;
   mostrarTela('comandas');
   await carregarComandas();
+  sessaoAtual(versao);
   restaurarPedidoPendente();
 }
 
 async function sair() {
-  if (enviandoPedido) return;
+  if (enviandoPedido || saindo) return;
   if (tentativaPedido && !confirm('Existe um pedido sem confirmação. Ele ficará guardado para este operador. Sair mesmo assim?')) return;
   if (!tentativaPedido && pedido.length && !confirm('O pedido ainda não foi lançado. Sair mesmo assim?')) return;
-  try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch (e) { /* sai mesmo assim */ }
-  atendente = null;
-  comanda = null;
-  pedido = [];
-  tentativaPedido = null;
-  aviso('');
+  saindo = true;
+  trocarSessao(null);
   mostrarTela('entrar');
+  try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch (e) { /* sai mesmo assim */ }
+  finally { saindo = false; }
   carregarOperadores();
 }
 
@@ -163,6 +213,7 @@ function numeroDoCartao(codigo) {
 
 // Abre ou consulta a comanda identificada pelo número informado.
 async function abrirComanda(numero) {
+  if (!atendente || saindo) return;
   if (tentativaPedido || enviandoPedido) { aviso('Confira o pedido pendente antes de abrir outra comanda.', 'erro'); return; }
   if (!numero) {
     aviso('Digite o número da comanda, de 1 a 9999.', 'erro');
@@ -313,9 +364,11 @@ function restaurarPedidoPendente() {
   }
 }
 async function mostrarResultadoPedido(t,recibo,cancelada) {
+  const versao=versaoSessao;
   let atual=null;
   try { atual=await api('/api/comandas/'+t.numero); }
   catch(erro){if(erro.codigo!=='COMANDA_NAO_ENCONTRADA')throw erro;}
+  sessaoAtual(versao);
   limparPedidoPendente(t);
   tentativaPedido=null;
   pedido=[];
@@ -327,6 +380,7 @@ async function mostrarResultadoPedido(t,recibo,cancelada) {
     comanda=null;
     mostrarTela('comandas');
     await carregarComandas();
+    sessaoAtual(versao);
   }
   if(cancelada)aviso('Tentativa anterior bloqueada. Nenhum item foi lançado por ela. Confira a comanda e monte o pedido novamente, se necessário.','info');
   else if(comanda)aviso(`${t.quantos} ${t.quantos===1?'item lançado':'itens lançados'} na comanda ${t.numero}.`,'ok');
@@ -335,6 +389,7 @@ async function mostrarResultadoPedido(t,recibo,cancelada) {
 }
 async function lancar() {
   if (enviandoPedido || !atendente || (!tentativaPedido && (!pedido.length || !comanda))) return;
+  const versao=versaoSessao;
   enviandoPedido=true;
   renderPedido();
   const recuperacao=!!tentativaPedido;
@@ -356,6 +411,7 @@ async function lancar() {
     const corpo=JSON.stringify({itens:pedido.map(p=>({variacaoId:p.variacaoId,quantidade:p.quantidade})),
       cliente:$('cliente-comanda').value.trim(),vendaEsperada:comanda.nova?0:comanda.vendaId});
     const reservar=()=>{
+      sessaoAtual(versao);
       if(lerPedidoPendente())return null;
       const chave='mobile-'+(window.crypto?.randomUUID?.() || Array.from(window.crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,'0')).join(''));
       const t=validarReferenciaPedido({ru:atendente.ru,numero:comanda.numero,chave,
@@ -363,8 +419,10 @@ async function lancar() {
       window.localStorage.setItem(chavePedidoPendente()+t.chave,JSON.stringify(t));
       return t;
     };
-    tentativaPedido=window.navigator?.locks?.request
+    const reservada=window.navigator?.locks?.request
       ?await window.navigator.locks.request(chavePedidoPendente(),reservar):reservar();
+    sessaoAtual(versao);
+    tentativaPedido=reservada;
     if(!tentativaPedido){restaurarPedidoPendente();return;}
     const t=tentativaPedido;
     const recibo=await api('/api/comandas/'+t.numero+'/lancar',{
@@ -375,6 +433,7 @@ async function lancar() {
         ||(t.vendaEsperada>0&&recibo.vendaId!==t.vendaEsperada))throw Error('Recibo de pedido inválido.');
     await mostrarResultadoPedido(t,recibo,false);
   } catch(erro) {
+    if(versao!==versaoSessao)return;
     if(tentativaPedido && !recuperacao && !respostaRecebida && erro.status>=400 && erro.status<500 && ![401,408,409,425,429].includes(erro.status)){
       limparPedidoPendente(tentativaPedido);
       tentativaPedido=null;
@@ -383,8 +442,10 @@ async function lancar() {
       ?'Resultado não confirmado. Confira o pedido pendente sem lançar novamente os produtos. '+erro.message
       :erro.message,'erro');
   } finally {
-    enviandoPedido=false;
-    renderPedido();
+    if(versao===versaoSessao){
+      enviandoPedido=false;
+      renderPedido();
+    }
   }
 }
 
@@ -403,23 +464,27 @@ function carregarLeitor() {
 
 // Aciona o leitor para identificar a comanda pelo cartão.
 async function lerCartao() {
+  if (!atendente || saindo) return;
+  const versao=versaoSessao;
   if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     aviso('A câmera precisa da conexão segura (veja "Primeira vez neste celular?"). Digite o número.', 'erro');
     return;
   }
   try {
     await carregarLeitor();
+    sessaoAtual(versao);
     const dicas = new Map([[ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13]]]);
     leitor = new ZXing.BrowserMultiFormatReader(dicas);
     $('camera').hidden = false;
     await leitor.decodeFromConstraints({ video: { facingMode: 'environment' } }, 'camera-video', resultado => {
-      if (!resultado) return;
+      if (!resultado || versao!==versaoSessao) return;
       const numero = numeroDoCartao(resultado.getText());
       if (!numero) return;
       fecharCamera();
       abrirComanda(numero);
     });
   } catch (erro) {
+    if(versao!==versaoSessao)return;
     fecharCamera();
     aviso('Câmera indisponível: ' + (erro.message || 'sem permissão') + '. Digite o número.', 'erro');
   }
@@ -483,7 +548,7 @@ $('btn-lancar').addEventListener('click', lancar);
 (async () => {
   try {
     const sessao = await api('/api/auth/celular/sessao');
-    atendente = { ru: sessao.ru, nome: sessao.nome };
+    trocarSessao({ ru: sessao.ru, nome: sessao.nome });
     await iniciar();
   } catch (erro) {
     if (erro.status !== 401) carregarOperadores();

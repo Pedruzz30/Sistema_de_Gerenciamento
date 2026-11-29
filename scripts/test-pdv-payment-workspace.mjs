@@ -68,6 +68,29 @@ async function testRetrySnapshot() {
     showToast(){},carregarCaixas(){},console:{warn(){}},setTimeout:f=>f(),clearTimeout(){},fecharModal(){},safeReadErrorMessage:async()=> 'Conflito'};
   new Function(...Object.keys(env),injected)(...Object.values(env));
   const api=window.__paymentTest;
+  const conflito = codigo=>({ok:false,status:409,clone:()=>({json:async()=>({codigo})})});
+  for(const codigo of ['PRECO_VARIACAO_ALTERADO','FICHA_PUBLICADA_ALTERADA']){
+    api.set();
+    behavior=async()=>conflito(codigo);
+    await window.finalizarVendaPDV();
+    assert.equal(api.state().key,undefined,codigo);
+    assert.equal(storage.size,0,codigo);
+    assert.equal(controls['btn-pdv-voltar-itens'].disabled,false,codigo);
+    assert.equal(api.state().sale.id,77);
+  }
+  api.set();
+  behavior=async()=>conflito('IDEMPOTENCIA_EM_PROCESSAMENTO');
+  await window.finalizarVendaPDV();
+  assert.ok(api.state().key);
+  assert.equal(storage.size,1);
+  assert.equal(controls['btn-pdv-voltar-itens'].disabled,true);
+  behavior=async()=>conflito('PRECO_VARIACAO_ALTERADO');
+  await window.confirmarPagamentoPDV();
+  assert.ok(api.state().key,'Recusa após resultado incerto não prova que a primeira falhou');
+  behavior=async()=>({ok:true,json:async()=>({id:77,status:'FINALIZADA'})});
+  await window.confirmarPagamentoPDV();
+  assert.equal(storage.size,0);
+  requests.length=0;
   api.set();
   behavior=async()=>{throw Error('network');};
   await window.finalizarVendaPDV();
