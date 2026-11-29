@@ -663,3 +663,12 @@ body.caixas-page #pdv-shell .pdv-work-pending {background:var(--warn-soft);borde
 body.caixas-page #pdv-shell .pdv-pag-linha {padding:6px;border:1px solid var(--rule);border-radius:6px;align-items:center;}
 body.caixas-page #pdv-shell .pdv-troco .pdv-summary-value {font-size:26px;font-variant-numeric:tabular-nums;}
 @media(max-width:640px){body.caixas-page #pdv-shell #pdv-pag-notas button {min-height:44px;}body.caixas-page #pdv-shell .pdv-forma {min-height:48px;}}
+
+/* Conferência de comanda antes de enviar. */
+body.caixas-page :is(#modal-pdv-transferir,#modal-pdv-retirar,#modal-pdv-dividir) .modal {width:min(620px,100%);max-height:calc(100dvh - 24px);overflow:auto;}
+body.caixas-page :is(#modal-pdv-transferir,#modal-pdv-retirar,#modal-pdv-dividir) .pdv-dividir-lista {display:grid;gap:6px;max-height:36dvh;overflow:auto;}
+body.caixas-page :is(#modal-pdv-transferir,#modal-pdv-retirar,#modal-pdv-dividir) .pdv-dividir-linha {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(66px,90px);align-items:center;gap:9px;padding:9px;border:1px solid var(--rule);border-radius:7px;background:var(--paper-raised);color:var(--ink);}
+body.caixas-page :is(#modal-pdv-transferir,#modal-pdv-retirar,#modal-pdv-dividir) .pdv-dividir-linha .input {width:100%;min-width:0;font-variant-numeric:tabular-nums;}
+body.caixas-page .pdv-comanda-resumo {padding:10px;border:1px solid var(--rule);border-radius:7px;background:var(--paper-sunk);font-size:12px;color:var(--ink-2);line-height:1.5;}
+body.caixas-page :is(#modal-pdv-transferir,#modal-pdv-retirar) .pdv-novo-campos[inert] {opacity:.6;}
+@media(max-width:640px){body.caixas-page :is(#modal-pdv-transferir,#modal-pdv-retirar,#modal-pdv-dividir) .pdv-dividir-linha .input {min-height:44px;font-size:16px;}}

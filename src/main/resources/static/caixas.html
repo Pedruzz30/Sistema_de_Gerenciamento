@@ -478,7 +478,7 @@
       <div class="pdv-novo-campos">
         <label>Para a comanda número <input class="input" type="text" inputmode="numeric" id="pdv-transferir-destino" autocomplete="off" placeholder="Ex.: 12"></label>
         <p class="inline-note">Quanto de cada item vai. Mandando tudo, esta comanda é juntada na outra e fecha.</p>
-        <div id="pdv-transferir-lista" class="pdv-dividir-lista"></div>
+        <div id="pdv-transferir-lista" class="pdv-dividir-lista"></div><p class="pdv-comanda-resumo" id="pdv-transferir-resumo" role="status"></p>
         <div class="pdv-pag-links">
           <button type="button" class="pdv-pag-link" onclick="marcarTransferenciaPDV(true)">Tudo</button>
           <button type="button" class="pdv-pag-link" onclick="marcarTransferenciaPDV(false)">Nada</button>
@@ -568,8 +568,8 @@
       <div class="alert-modal" id="alert-pdv-retirar" role="status" aria-live="polite"></div>
       <div class="pdv-novo-campos">
         <p class="inline-note">O item pode já ter sido servido. Tirar fica registrado, com o motivo e quem autorizou.</p>
-        <div id="pdv-retirar-lista" class="pdv-dividir-lista"></div>
-        <label>Motivo <input class="input" type="text" id="pdv-retirar-motivo" list="pdv-retirar-motivos" autocomplete="off" placeholder="Ex.: lançado errado"></label>
+        <div id="pdv-retirar-lista" class="pdv-dividir-lista"></div><p class="pdv-comanda-resumo" id="pdv-retirar-resumo" role="status"></p>
+        <label>Motivo <input class="input" type="text" id="pdv-retirar-motivo" maxlength="200" list="pdv-retirar-motivos" autocomplete="off" placeholder="Ex.: lançado errado"></label>
         <datalist id="pdv-retirar-motivos">
           <option value="Lançado errado"></option>
           <option value="Cliente desistiu"></option>
