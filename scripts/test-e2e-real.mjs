@@ -1355,7 +1355,31 @@ try {
       await esperarTexto(cel, '#btn-lancar', 'Lançar 2 itens · R$ 9,00');
       await cel.locator('#teclas .tecla', { hasText: 'Gelo 5kg' }).click();
       await naTela(cel, '#btn-lancar');
+      const rotaPedido = '**/api/comandas/11/lancar';
+      let chaveOriginal, corpoOriginal;
+      const perderPedido = async route => {
+        chaveOriginal = route.request().headers()['idempotency-key'];
+        corpoOriginal = route.request().postData();
+        const resposta = await route.fetch();
+        assert.equal(resposta.status(), 200);
+        await route.abort('failed');
+      };
+      await cel.route(rotaPedido, perderPedido);
+      try {
+        await cel.click('#btn-lancar');
+        await esperarTexto(cel, '#aviso', 'Resultado não confirmado');
+        assert.ok(chaveOriginal);
+        await cel.reload();
+        await esperarTexto(cel, '#btn-lancar', 'Reenviar mesmo pedido');
+        assert.equal(await cel.locator('#cliente-comanda').isEnabled(), false);
+      } finally {
+        await cel.unroute(rotaPedido, perderPedido);
+      }
+      const repeticao = cel.waitForRequest(r => r.url().endsWith('/api/comandas/11/lancar') && r.method()==='POST');
       await cel.click('#btn-lancar');
+      const reenviada = await repeticao;
+      assert.equal(reenviada.headers()['idempotency-key'], chaveOriginal);
+      assert.equal(reenviada.postData(), corpoOriginal);
       await esperarTexto(cel, '#aviso', '3 itens lançados na comanda 11');
       await esperarTexto(cel, '#comanda-total', reais(9 + precoGelo));
       // Mais uma Skol depois: soma na mesma linha.

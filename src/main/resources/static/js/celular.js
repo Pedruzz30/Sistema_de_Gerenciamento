@@ -300,23 +300,27 @@ async function lancar() {
   enviandoPedido=true;
   renderPedido();
   const repeticao=!!tentativaPedido;
+  let respostaRecebida=false;
   try {
     if (!tentativaPedido) {
-      if(lerPedidoPendente()) {
-        restaurarPedidoPendente();
-        return;
-      }
-      const chave='mobile-'+(window.crypto?.randomUUID?.() || Array.from(window.crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,'0')).join(''));
-      const corpo=JSON.stringify({itens:pedido.map(p=>({variacaoId:p.variacaoId,quantidade:p.quantidade})),
-        cliente:$('cliente-comanda').value.trim(),vendaEsperada:comanda.nova?0:comanda.vendaId});
-      const t={ru:atendente.ru,numero:comanda.numero,chave,corpo,quantos:pedido.reduce((s,p)=>s+p.quantidade,0)};
-      window.localStorage.setItem(chavePedidoPendente(),JSON.stringify(t));
-      tentativaPedido=t;
+      const reservar=()=>{
+        if(lerPedidoPendente())return null;
+        const chave='mobile-'+(window.crypto?.randomUUID?.() || Array.from(window.crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,'0')).join(''));
+        const corpo=JSON.stringify({itens:pedido.map(p=>({variacaoId:p.variacaoId,quantidade:p.quantidade})),
+          cliente:$('cliente-comanda').value.trim(),vendaEsperada:comanda.nova?0:comanda.vendaId});
+        const t={ru:atendente.ru,numero:comanda.numero,chave,corpo,quantos:pedido.reduce((s,p)=>s+p.quantidade,0)};
+        window.localStorage.setItem(chavePedidoPendente(),JSON.stringify(t));
+        return t;
+      };
+      tentativaPedido=window.navigator?.locks?.request
+        ?await window.navigator.locks.request(chavePedidoPendente(),reservar):reservar();
+      if(!tentativaPedido){restaurarPedidoPendente();return;}
     }
     const t=tentativaPedido;
     const recibo=await api('/api/comandas/'+t.numero+'/lancar',{
       method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':t.chave},body:t.corpo
     });
+    respostaRecebida=true;
     if(Number(recibo?.numero)!==t.numero||!Number.isSafeInteger(Number(recibo?.vendaId))||Number(recibo.vendaId)<=0)throw Error('Recibo de pedido inválido.');
     // O recibo é da venda original; o cartão pode já ter sido pago ou reutilizado.
     let atual=null;
@@ -339,12 +343,12 @@ async function lancar() {
   } catch(erro) {
     // Uma recusa inicial e definitiva permite corrigir o pedido. Resposta incerta
     // ou recusa de uma repetição não prova que a tentativa anterior falhou.
-    if(tentativaPedido && !repeticao && erro.status>=400 && erro.status<500 && ![401,408,409,425,429].includes(erro.status)){
+    if(tentativaPedido && !repeticao && !respostaRecebida && erro.status>=400 && erro.status<500 && ![401,408,409,425,429].includes(erro.status)){
       if(lerPedidoPendente()?.chave===tentativaPedido.chave)window.localStorage.removeItem(chavePedidoPendente());
       tentativaPedido=null;
     }
     if(erro.status!==401)aviso(tentativaPedido
-      ?'Resultado não confirmado. Reenvie o mesmo pedido, sem lançar novamente os produtos. '+erro.message
+      ?(respostaRecebida?'Recebemos a resposta do pedido, mas não conseguimos conferir a conta. ':'Resultado não confirmado. ')+'Reenvie o mesmo pedido, sem lançar novamente os produtos. '+erro.message
       :erro.message,'erro');
   } finally {
     enviandoPedido=false;

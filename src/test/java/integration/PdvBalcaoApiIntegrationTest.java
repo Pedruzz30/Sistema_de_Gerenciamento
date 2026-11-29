@@ -674,7 +674,7 @@ class PdvBalcaoApiIntegrationTest {
         assertOk(post("/api/comandas/" + numero + "/retirar", Map.of("motivo", "Teste de fechamento",
                 "itens", List.of(Map.of("itemId", item, "quantidade", "2"))), gerente));
         long nova = json(assertOk(post("/api/comandas/" + numero + "/abrir", Map.of("cliente", "Novo cliente"), caixa))).path("vendaId").asLong();
-        assertNotEquals(venda, nova);
+        assertTrue(venda != nova);
         assertEquals(recibo, json(assertOk(postIdempotente(rota, corpo, caixa, chave))));
         assertBig("0", totalComanda(numero));
     }
