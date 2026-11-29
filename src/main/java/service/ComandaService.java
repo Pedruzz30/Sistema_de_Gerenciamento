@@ -197,7 +197,13 @@ public class ComandaService {
                 "Comanda " + numero + " excluida vazia."));
     }
 
-    public record ItemTransferido(long itemId, BigDecimal quantidade) {}
+    public record ItemTransferido(long itemId, BigDecimal quantidade,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            BigDecimal quantidadeEsperada) {
+        public ItemTransferido(long itemId, BigDecimal quantidade) {
+            this(itemId, quantidade, null);
+        }
+    }
 
     public record Transferencia(int destino, long vendaDestinoId, int itensMovidos, boolean origemVazia,
                                 Integer comandaOrigemFechada) {}
@@ -248,6 +254,7 @@ public class ComandaService {
             VendaItem item = itemRepository.buscarPorId(pedido.itemId())
                     .filter(i -> i.getVenda().getId() == vendaOrigemId && i.getStatus() == model.StatusVendaItem.ATIVO)
                     .orElseThrow(() -> new ErroNegocioException("ITEM_VENDA_NAO_ENCONTRADO", "Item não encontrado nesta conta."));
+            conferirQuantidadeObservada(pedido.quantidadeEsperada(), item);
             int comparacao = quantidade.compareTo(item.getQuantidade());
             if (comparacao > 0) {
                 throw new ErroNegocioException("TRANSFERENCIA_QUANTIDADE", "Só há " + item.getQuantidade().stripTrailingZeros().toPlainString()
@@ -386,7 +393,13 @@ public class ComandaService {
         return detalhar(comanda);
     }
 
-    public record ItemRetirado(long itemId, BigDecimal quantidade) {}
+    public record ItemRetirado(long itemId, BigDecimal quantidade,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            BigDecimal quantidadeEsperada) {
+        public ItemRetirado(long itemId, BigDecimal quantidade) {
+            this(itemId, quantidade, null);
+        }
+    }
 
     public record Retirada(int numero, int itensRetirados, BigDecimal valor, boolean comandaFechada) {}
 
@@ -432,6 +445,7 @@ public class ComandaService {
             VendaItem item = itemRepository.buscarPorId(pedido.itemId())
                     .filter(i -> i.getVenda().getId() == vendaId && i.getStatus() == model.StatusVendaItem.ATIVO)
                     .orElseThrow(() -> new ErroNegocioException("ITEM_VENDA_NAO_ENCONTRADO", "Item não encontrado nesta comanda."));
+            conferirQuantidadeObservada(pedido.quantidadeEsperada(), item);
             int comparacao = quantidade.compareTo(item.getQuantidade());
             if (comparacao > 0) {
                 throw new ErroNegocioException("RETIRADA_QUANTIDADE", "Só há " + item.getQuantidade().stripTrailingZeros().toPlainString()
@@ -547,6 +561,14 @@ public class ComandaService {
     }
 
     /** Valida todo o pedido antes de abrir, bloquear ou alterar qualquer conta. */
+    /** A selecao de um terminal desatualizado nao pode alterar a conta de novo. */
+    private static void conferirQuantidadeObservada(BigDecimal esperada, VendaItem item) {
+        if (esperada != null && esperada.compareTo(item.getQuantidade()) != 0) {
+            throw new ErroNegocioException("COMANDA_ITEM_ALTERADO",
+                    "A quantidade de " + item.getNomeItemSnapshot() + " mudou em outro terminal. Confira o pedido novamente.");
+        }
+    }
+
     private static <T> void validarItensOperacao(List<T> itens,
                                                java.util.function.ToLongFunction<T> id,
                                                java.util.function.Function<T, BigDecimal> quantidade,

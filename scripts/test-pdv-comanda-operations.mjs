@@ -25,7 +25,7 @@ assert.equal(recusa(400),true);assert.equal(recusa(403),true);
 for(const tipo of ['transferir','retirar'])assert.equal(html.split('id="pdv-'+tipo+'-resumo"').length,2);
 const fields=[{value:'1',dataset:{transferirItem:'1',maximo:'2'}}];
 const read=new Function('document','pdvCarrinho',get('quantidadeComandaPDV')+'\n'+get('lerSelecaoComandaPDV')+'\nreturn lerSelecaoComandaPDV;')({querySelectorAll:()=>fields},[{id:1,quantidade:2}]);
-assert.deepEqual(read('transferir'),{itens:[{itemId:1,quantidade:1,inteiro:false}],erro:null});
+assert.deepEqual(read('transferir'),{itens:[{itemId:1,quantidade:1,quantidadeEsperada:2,inteiro:false}],erro:null});
 fields.push({...fields[0]});assert.ok(read('transferir').erro);
 fields.length=1;fields[0].dataset.maximo='3';assert.ok(read('transferir').erro);
 assert.match(js,/estadoMutacaoComandaPDV\('transferir','enviando'\)/);
@@ -68,6 +68,7 @@ async function testarMutacao(tipo) {
   assert.equal(requests.length,1);
   assert.match(requests[0][1].headers['Idempotency-Key'],new RegExp('^pdv-'+tipo+'-'));
   assert.equal(JSON.parse(requests[0][1].body).vendaOrigemId,91);
+  assert.equal(JSON.parse(requests[0][1].body).itens[0].quantidadeEsperada,2);
   if(tipo==='transferir')assert.equal(JSON.parse(requests[0][1].body).vendaDestinoEsperada,92);
   assert.equal(aberta,true);
   assert.equal(camposModal.inert,true);

@@ -1778,7 +1778,7 @@ function lerSelecaoComandaPDV(tipo) {
       erro='Quantidade ou item inválido. Confira o pedido.';return;
     }
     ids.add(id);
-    if(q>0)itens.push({itemId:id,quantidade:q,inteiro:q===Number(atual.quantidade)});
+    if(q>0)itens.push({itemId:id,quantidade:q,quantidadeEsperada:Number(atual.quantidade),inteiro:q===Number(atual.quantidade)});
   });
   return {itens,erro};
 }
@@ -1998,7 +1998,7 @@ async function confirmarTransferenciaPDV() {
     const resp = await fetch(`/api/comandas/${destino}/transferir`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': chave },
-      body: JSON.stringify({ vendaOrigemId, vendaDestinoEsperada, itens: itens.map(({itemId,quantidade})=>({itemId,quantidade})) })
+      body: JSON.stringify({ vendaOrigemId, vendaDestinoEsperada, itens: itens.map(({itemId,quantidade,quantidadeEsperada})=>({itemId,quantidade,quantidadeEsperada})) })
     });
     if (!resp.ok) {
       if (!recusaClaraComandaPDV(resp.status)) { avisarMutacaoIncertaPDV('transferir'); return; }
@@ -2376,7 +2376,7 @@ async function confirmarRetiradaPDV() {
     document.getElementById('pdv-retirar-motivo').focus();
     return;
   }
-  const corpo = { itens: itens.map(i => ({ itemId: i.itemId, quantidade: i.quantidade })), motivo };
+  const corpo = { itens: itens.map(i => ({ itemId: i.itemId, quantidade: i.quantidade, quantidadeEsperada: i.quantidadeEsperada })), motivo };
   if (!document.getElementById('pdv-retirar-autorizacao').hidden) {
     const nome = document.getElementById('pdv-retirar-gerente-nome').value.trim();
     const sobrenome = document.getElementById('pdv-retirar-gerente-sobrenome').value.trim();

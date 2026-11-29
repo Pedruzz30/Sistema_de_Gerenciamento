@@ -367,6 +367,11 @@ class PdvBalcaoApiIntegrationTest {
         assertBig("5", retirada.path("valor").decimalValue());
         assertFalse(retirada.path("comandaFechada").asBoolean());
         assertBig("10", totalComanda(numero));
+        assertTrue(postIdempotente(rotaParcial, Map.of("vendaOrigemId", venda,
+                "itens", List.of(Map.of("itemId", item, "quantidade", "1", "quantidadeEsperada", "3")),
+                "motivo", "Lançado errado", "autorizacao", gerenteOk), caixa,
+                chaveParcial + "-desatualizada").getStatusCode().is4xxClientError());
+        assertBig("10", totalComanda(numero));
 
         // O gerente no caixa tira o resto sem pedir senha; vazia, a comanda fecha.
         String rota = "/api/comandas/" + numero + "/retirar";
@@ -445,6 +450,17 @@ class PdvBalcaoApiIntegrationTest {
         assertBig("10", totalComanda(origem));
         assertBig("5", totalComanda(destino));
 
+        // Chaves diferentes, mesma quantidade observada: apenas uma alteracao pode vencer.
+        var observado = Map.of("vendaOrigemId", venda, "vendaDestinoEsperada", alvo,
+                "itens", List.of(Map.of("itemId", item, "quantidade", "1", "quantidadeEsperada", "2")));
+        var distintas = executarEmParalelo(
+                () -> postIdempotente(rota, observado, caixa, chave + "-a"),
+                () -> postIdempotente(rota, observado, gerente, chave + "-b"));
+        assertEquals(1L, distintas.stream().filter(r -> r.getStatusCode().is2xxSuccessful()).count());
+        assertEquals(1L, distintas.stream().filter(r -> r.getStatusCode().is4xxClientError()).count());
+        assertBig("5", totalComanda(origem));
+        assertBig("10", totalComanda(destino));
+
         // Corrida entre a mutacao atrasada e o cancelamento seguro da chave.
         String outraChave = chave + "-recuperar";
         var recuperar = Map.of("tipo", "transferir", "vendaOrigemId", venda);
@@ -455,8 +471,13 @@ class PdvBalcaoApiIntegrationTest {
                 || r.getStatusCode().is4xxClientError()));
         JsonNode estado = json(assertOk(postIdempotente("/api/comandas/recuperar-operacao", recuperar, caixa, outraChave)));
         assertTrue(estado.path("executada").asBoolean() != estado.path("cancelada").asBoolean());
-        assertBig(estado.path("executada").asBoolean() ? "5" : "10", totalComanda(origem));
-        assertBig(estado.path("executada").asBoolean() ? "10" : "5", totalComanda(destino));
+        if (estado.path("executada").asBoolean()) {
+            assertEquals(null, totalComanda(origem));
+            assertBig("15", totalComanda(destino));
+        } else {
+            assertBig("5", totalComanda(origem));
+            assertBig("10", totalComanda(destino));
+        }
     }
 
     private List<ResponseEntity<String>> executarEmParalelo(

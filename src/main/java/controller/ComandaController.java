@@ -114,14 +114,18 @@ public class ComandaController {
             throw new IllegalArgumentException("Informe de onde vêm os itens.");
         }
         List<ComandaService.ItemTransferido> itens = request.itens() == null ? List.of()
-                : request.itens().stream().map(i -> i == null ? null : new ComandaService.ItemTransferido(i.itemId(), i.quantidade())).toList();
+                : request.itens().stream().map(i -> i == null ? null : new ComandaService.ItemTransferido(i.itemId(), i.quantidade(), i.quantidadeEsperada())).toList();
         if (chave != null) {
             return ResponseEntity.ok(comandaIdempotenciaService.transferir(usuario, numero, request.vendaOrigemId(), itens, chave, request.vendaDestinoEsperada()));
         }
         return ResponseEntity.ok(comandaService.transferir(usuario, numero, request.vendaOrigemId(), itens, request.vendaDestinoEsperada()));
     }
 
-    public record ItemTransferirRequest(long itemId, java.math.BigDecimal quantidade) {}
+    public record ItemTransferirRequest(long itemId, java.math.BigDecimal quantidade, java.math.BigDecimal quantidadeEsperada) {
+        public ItemTransferirRequest(long itemId, java.math.BigDecimal quantidade) {
+            this(itemId, quantidade, null);
+        }
+    }
 
     private service.AutenticacaoService autenticacaoService;
 
@@ -142,7 +146,7 @@ public class ComandaController {
             throw new IllegalArgumentException("Escolha o que tirar.");
         }
         List<ComandaService.ItemRetirado> itens = request.itens() == null ? List.of()
-                : request.itens().stream().map(i -> i == null ? null : new ComandaService.ItemRetirado(i.itemId(), i.quantidade())).toList();
+                : request.itens().stream().map(i -> i == null ? null : new ComandaService.ItemRetirado(i.itemId(), i.quantidade(), i.quantidadeEsperada())).toList();
         Usuario autorizador = resolverAutorizador(request.autorizacao());
         if (chave != null) {
             if (request.vendaOrigemId() == null) {
