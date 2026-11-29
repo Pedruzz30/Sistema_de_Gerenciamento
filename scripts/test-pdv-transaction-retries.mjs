@@ -29,10 +29,11 @@ const doc={
   querySelector:()=>({disabled:false}),
   addEventListener(){}
 };
+const storageApi=(map)=>({get length(){return map.size;},key:i=>[...map.keys()][i]??null,getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)});
 const storage=new Map();
 const ctx={
   usuario:{ru:7},
-  window:{StockOSPages:{},sessionStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}},
+  window:{StockOSPages:{},localStorage:storageApi(storage),sessionStorage:storageApi(new Map())},
   document:doc,location:{pathname:'/caixas.html'},
   fetch:(...args)=>{requests.push(args);return strategy(...args);},
   setLoading(){},limparAlert(){},mostrarAlert:(...args)=>alerts.push(args),

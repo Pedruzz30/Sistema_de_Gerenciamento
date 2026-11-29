@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
+const storageApi=(map)=>({get length(){return map.size;},key:i=>[...map.keys()][i]??null,getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)});
 const js=await readFile('src/main/resources/static/js/pdv.js','utf8');
 const html=await readFile('src/main/resources/static/caixas.html','utf8');
 new vm.Script(js);
@@ -43,7 +44,7 @@ async function testarMutacao(tipo) {
     'pdv-retirar-gerente-senha':{value:'senha'}
   };
   const storage=new Map();
-  const env={usuario:{ru:7},window:{sessionStorage:{setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k)||null,removeItem:k=>storage.delete(k)}},
+  const env={usuario:{ru:7},window:{localStorage:storageApi(storage),sessionStorage:storageApi(new Map())},
     document:{getElementById:id=>nodes[id]||botao,querySelectorAll:()=>campos},
     fetch:async(...a)=>{if(a[0]==='/api/comandas/12/identidade')return {ok:true,json:async()=>({numero:12,vendaId:92})};requests.push(a);return strategy(...a);},
     mostrarAlert:(...a)=>alerts.push(a),limparAlert(){},setLoading:(b,v)=>b.disabled=v,
@@ -52,7 +53,7 @@ async function testarMutacao(tipo) {
   const code=[
     "let pdvNumeroCaixa=1,pdvFinalizando=false,pdvLimpandoCarrinho=false,pdvTentativaFinalizacao=null,pdvComandaMutacao=null,pdvComandaAtual={numero:7},pdvVendaAtual={id:91,itens:[{id:11,quantidade:2,status:'ATIVO'}]},pdvCarrinho=pdvVendaAtual.itens,pdvDraftPayloadPorItemVenda={};",
     "function itensAtivosVendaPDV(){return pdvVendaAtual.itens;}",
-    ...['chavePendenciaComandaPDV','registrarPendenciaComandaPDV','limparPendenciaComandaPDV','lerPendenciaComandaPDV','gerarIdempotencyKeyPDV','quantidadeComandaPDV','lerSelecaoComandaPDV','estadoMutacaoComandaPDV','recusaClaraComandaPDV','avisarMutacaoIncertaPDV','operacaoPendentePDV'].map(get),
+    ...['chavePendenciaComandaPDV','validarPendenciaComandaPDV','registrarPendenciaComandaPDV','limparPendenciaComandaPDV','lerPendenciaComandaPDV','gerarIdempotencyKeyPDV','quantidadeComandaPDV','lerSelecaoComandaPDV','estadoMutacaoComandaPDV','recusaClaraComandaPDV','avisarMutacaoIncertaPDV','operacaoPendentePDV'].map(get),
     'async '+get('recarregarOrigemComandaPDV'),
     'async '+get(tipo==='transferir'?'confirmarTransferenciaPDV':'confirmarRetiradaPDV'),
     get(tipo==='transferir'?'fecharTransferenciaPDV':'fecharRetiradaPDV'),
@@ -61,6 +62,7 @@ async function testarMutacao(tipo) {
   const api=new Function(...Object.keys(env),code)(...Object.values(env));
   const first=api.confirm();
   await api.confirm();
+  await Promise.resolve();
   await Promise.resolve();
   api.close();
   assert.equal(requests.length,1);
@@ -100,9 +102,9 @@ console.log('PASS transferências e retiradas: envio único, bloqueio de saída,
 
 async function testarRecuperacao(executada, vendaEncerrada, tipo='retirar') {
   const dados={tipo,vendaOrigemId:91,numeroOrigem:7,operadorRu:7,chave:'pdv-'+tipo+'-original'};
-  const storage=new Map([['stockos.pdv.comanda-pendente.v1.1',JSON.stringify(dados)]]);
+  const storage=new Map([['stockos.pdv.pendente.v2.1.'+dados.chave,JSON.stringify(dados)]]);
   const aviso={hidden:true},botao={disabled:false},alerts=[],requests=[];
-  const env={usuario:{ru:7},window:{sessionStorage:{getItem:k=>storage.get(k)||null,removeItem:k=>storage.delete(k)}},
+  const env={usuario:{ru:7},window:{localStorage:storageApi(storage),sessionStorage:storageApi(new Map())},
     document:{getElementById:id=>id==='pdv-recuperar-operacao'?aviso:botao},
     mostrarPainelPDVMobile(){},mostrarAlert:(...a)=>alerts.push(a),atualizarComandaPDV(){},
     renderCarrinho(){},renderCardapio(){},focarLeituraPDV(){},safeReadErrorMessage:async()=> 'Recusa',
@@ -114,7 +116,7 @@ async function testarRecuperacao(executada, vendaEncerrada, tipo='retirar') {
     }};
   const code=[
     "let pdvNumeroCaixa=1,pdvComandaMutacao=null,pdvComandaAtual=null,pdvVendaAtual=null,pdvCarrinho=[],pdvDraftPayloadPorItemVenda={};",
-    ...['chavePendenciaComandaPDV','lerPendenciaComandaPDV','limparPendenciaComandaPDV','restaurarMutacaoComandaPDV'].map(get),
+    ...['chavePendenciaComandaPDV','validarPendenciaComandaPDV','lerPendenciaComandaPDV','limparPendenciaComandaPDV','restaurarMutacaoComandaPDV'].map(get),
     'async '+get('recuperarMutacaoComandaPDV'),
     'return {restaurar:restaurarMutacaoComandaPDV,recuperar:recuperarMutacaoComandaPDV,state:()=>({venda:pdvVendaAtual,comanda:pdvComandaAtual,mutacao:pdvComandaMutacao})};'
   ].join('\n');

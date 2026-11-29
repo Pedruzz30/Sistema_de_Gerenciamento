@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 const html=await readFile('src/main/resources/static/caixas.html','utf8');
+const storageApi=(map)=>({get length(){return map.size;},key:i=>[...map.keys()][i]??null,getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)});
 const js=await readFile('src/main/resources/static/js/pdv.js','utf8');
 const css=await readFile('src/main/resources/static/css/caixas-refinement.css','utf8');
 new vm.Script(js);
@@ -60,7 +61,7 @@ async function testRetrySnapshot() {
   mostrarPainelPDVMobile=()=>{};
 })();`);
   const storage=new Map();
-  const window={StockOSPages:{},sessionStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}};
+  const window={StockOSPages:{},localStorage:storageApi(storage),sessionStorage:storageApi(new Map())};
   const env={window,usuario:{ru:7},document:doc,location:{pathname:'/caixas.html'},
     fetch:async(url,opt)=>{requests.push({url,opt});return behavior();},
     mostrarAlert:(...a)=>alerts.push(a),limparAlert(){},setLoading:(b,v)=>loading.push(v),
