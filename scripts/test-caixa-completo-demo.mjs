@@ -116,8 +116,26 @@ try {
   await pagina.click('.caixa-completo-entry a[href="/caixa-completo/"]');
   await pagina.waitForURL('**/caixa-completo/caixas.html', { waitUntil: 'domcontentloaded' });
   await pagina.waitForSelector('#caixa-completo-faixa');
-  assert.deepEqual(await pagina.locator('#nav-items a').allTextContents().then(l => l.map(t => t.replace(/\s+/g, ' ').trim())),
-    ['Caixas PDV', 'Comandas', '←Voltar à demonstração']);
+  // Menu completo: a navegação normal permanece disponível, sem misturar simuladores.
+  await pagina.waitForFunction(() => {
+    const nav = document.getElementById('nav-items');
+    return !!nav?.querySelector('a[href="/dashboard.html"]') &&
+      !!nav.querySelector('a[href="/caixa-completo/caixas.html"]') &&
+      !!nav.querySelector('a[href="/caixa-completo/comandas.html"]');
+  });
+  const navLinks = await pagina.locator('#nav-items a').evaluateAll(links => links.map(a => a.getAttribute('href')));
+  for (const href of ['/dashboard.html','/caixa-completo/caixas.html','/caixa-completo/comandas.html','/estoque.html','/cardapio.html','/fornecedores.html','/notas.html','/cotacoes.html','/funcionarios.html','/logs.html']) {
+    assert.equal(navLinks.filter(x => x === href).length,1, 'Link de menu: '+href);
+  }
+  assert.ok(await pagina.locator('#nav-items details[data-nav-group]').evaluateAll(groups => groups.every(g => !!g.querySelector('a.nav-item'))));
+  // Dashboard is a full document navigation: its own mock must replace the cash simulator.
+  await pagina.locator('#nav-items a[href="/dashboard.html"]').click();
+  await pagina.waitForURL('**/dashboard.html', { waitUntil: 'domcontentloaded' });
+  await pagina.locator('.caixa-completo-entry a[href="/caixa-completo/"]').waitFor();
+  assert.equal(await pagina.locator('#caixa-completo-faixa').count(),0);
+  await pagina.locator('.caixa-completo-entry a[href="/caixa-completo/"]').click();
+  await pagina.waitForURL('**/caixa-completo/caixas.html', { waitUntil: 'domcontentloaded' });
+  await pagina.waitForSelector('#caixa-completo-faixa');
 
   // Venda de balcão pelo PDV real: leitor, multiplicador, dinheiro e troco.
   await pagina.locator('button:has-text("PDV")').first().click();

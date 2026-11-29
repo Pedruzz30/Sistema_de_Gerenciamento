@@ -544,7 +544,7 @@
     }
   };
 
-  // ── Faixa da demonstração e menu só com as telas do caixa ───────────────
+  // ── Faixa da demonstração e navegação entre ambientes ───────────────
   function recomecar() {
     recomecando = true;
     try { localStorage.removeItem(KEY); sessionStorage.removeItem('usuario'); localStorage.removeItem('usuario'); } catch (e) { /* nada */ }
@@ -555,22 +555,14 @@
   function ajustarMenu() {
     const nav = document.getElementById('nav-items');
     if (!nav) return;
-    nav.querySelectorAll('a.nav-item:not([data-demo-voltar])').forEach(link => {
+    // Preserve the shared permission-aware menu. Only the two pages served by
+    // this isolated simulator stay under BASE; other modules use their own demo.
+    nav.querySelectorAll('a.nav-item').forEach(link => {
       const destino = link.getAttribute('href') || '';
-      if (/\/(caixas|comandas)\.html$/.test(destino)) {
-        if (!destino.startsWith(BASE)) link.setAttribute('href', BASE + destino.split('/').pop());
-      } else {
-        link.remove();
+      if (/\/(caixas|comandas)\.html$/.test(destino) && !destino.startsWith(BASE)) {
+        link.setAttribute('href', BASE + destino.split('/').pop());
       }
     });
-    if (!nav.querySelector('[data-demo-voltar]')) {
-      const voltar = document.createElement('a');
-      voltar.href = '/dashboard.html';
-      voltar.className = 'nav-item';
-      voltar.dataset.demoVoltar = '1';
-      voltar.innerHTML = '<span class="nav-icon" aria-hidden="true">←</span><span class="label">Voltar à demonstração</span>';
-      nav.appendChild(voltar);
-    }
   }
 
   function faixa() {
@@ -579,7 +571,7 @@
     div.id = 'caixa-completo-faixa';
     div.setAttribute('role', 'note');
     div.style.cssText = 'position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:8px 16px;background:#1e3a5f;color:#fff;font:13px/1.4 system-ui,sans-serif';
-    div.innerHTML = '<span><strong>Demonstração do caixa completo</strong> · as telas são as do sistema; os dados são fictícios e ficam só neste navegador. '
+    div.innerHTML = '<span><strong>Demonstração do caixa completo</strong> · as telas são as do sistema; os dados são fictícios e separados da demonstração principal. '
       + 'Bipe ou digite <code style="background:#ffffff22;padding:1px 4px;border-radius:4px">7891000100103</code> (Skol). PIN da Ana e senha do gerente: <strong>1234</strong>.</span>'
       + '<span><button type="button" id="caixa-completo-recomecar" style="min-height:32px;padding:4px 10px;border-radius:6px;border:1px solid #ffffff66;background:transparent;color:#fff;cursor:pointer">Recomeçar</button></span>';
     document.body.prepend(div);
