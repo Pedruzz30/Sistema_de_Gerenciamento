@@ -254,8 +254,12 @@ class PdvBalcaoApiIntegrationTest {
         }
 
         // Uma das 3 latas foi para a mesa do lado.
-        JsonNode parte = json(assertOk(post("/api/comandas/" + destino + "/transferir", Map.of(
-                "vendaOrigemId", vendaOrigem, "itens", List.of(Map.of("itemId", item, "quantidade", "1"))), caixa)));
+        String rotaParcial = "/api/comandas/" + destino + "/transferir";
+        var corpoParcial = Map.of("vendaOrigemId", vendaOrigem, "itens", List.of(Map.of("itemId", item, "quantidade", "1")));
+        String chaveParcial = "comanda-transferir-parte-" + vendaOrigem;
+        JsonNode parte = json(assertOk(postIdempotente(rotaParcial, corpoParcial, caixa, chaveParcial)));
+        assertEquals(parte, json(assertOk(postIdempotente(rotaParcial, corpoParcial, caixa, chaveParcial))),
+                "Mesmo recibo sem mover outra lata");
         assertEquals(1, parte.path("itensMovidos").asInt());
         assertFalse(parte.path("origemVazia").asBoolean());
         assertBig("10", totalComanda(origem));
@@ -320,8 +324,14 @@ class PdvBalcaoApiIntegrationTest {
         }
 
         // Com o gerente: 1 das 3 latas sai.
-        JsonNode retirada = json(assertOk(post("/api/comandas/" + numero + "/retirar",
-                Map.of("itens", umaLata, "motivo", "Lançado errado", "autorizacao", gerenteOk), caixa)));
+        String rotaParcial = "/api/comandas/" + numero + "/retirar";
+        var corpoParcial = Map.of("vendaOrigemId", venda, "itens", umaLata, "motivo", "Lançado errado", "autorizacao", gerenteOk);
+        String chaveParcial = "comanda-retirar-parte-" + venda;
+        JsonNode retirada = json(assertOk(postIdempotente(rotaParcial, corpoParcial, caixa, chaveParcial)));
+        assertEquals(retirada, json(assertOk(postIdempotente(rotaParcial, corpoParcial, caixa, chaveParcial))),
+                "Mesmo recibo sem retirar outra lata");
+        assertTrue(postIdempotente(rotaParcial, Map.of("vendaOrigemId", venda, "itens", umaLata,
+                "motivo", "Motivo diferente", "autorizacao", gerenteOk), caixa, chaveParcial).getStatusCode().is4xxClientError());
         assertBig("5", retirada.path("valor").decimalValue());
         assertFalse(retirada.path("comandaFechada").asBoolean());
         assertBig("10", totalComanda(numero));
