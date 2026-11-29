@@ -31,3 +31,56 @@ assert.match(js,/estadoMutacaoComandaPDV\('transferir','enviando'\)/);
 assert.match(js,/estadoMutacaoComandaPDV\('retirar','enviando'\)/);
 assert.match(js,/await recarregarOrigemComandaPDV\(vendaOrigemId\)/);
 console.log('PASS comandas: seleção, precisão, parcelas, respostas incertas e contratos.');
+
+async function testarMutacao(tipo) {
+  const campos=[{value:'1',dataset:{[tipo+'Item']:'11',maximo:'2'}}],requests=[],alerts=[];
+  let aberta=true,resolve, strategy=()=>new Promise(r=>{resolve=r;});
+  const camposModal={inert:false},botao={disabled:false},nodes={
+    ['modal-pdv-'+tipo]:{querySelector:()=>camposModal,querySelectorAll:()=>[botao],classList:{contains:()=>aberta}},
+    'pdv-transferir-destino':{value:'12'},
+    'pdv-retirar-motivo':{value:'Lançado errado'},
+    'pdv-retirar-autorizacao':{hidden:true},
+    'pdv-retirar-gerente-senha':{value:'senha'}
+  };
+  const env={document:{getElementById:id=>nodes[id]||botao,querySelectorAll:()=>campos},
+    fetch:async(...a)=>{requests.push(a);return strategy(...a);},
+    mostrarAlert:(...a)=>alerts.push(a),limparAlert(){},setLoading:(b,v)=>b.disabled=v,
+    fecharModal(){aberta=false;},focarLeituraPDV(){},renderCarrinho(){},renderCardapio(){},atualizarComandaPDV(){},
+    safeReadErrorMessage:async()=> 'Recusa',numeroComandaPDV:()=>null,formatarMoedaPDV:String};
+  const code=[
+    "let pdvFinalizando=false,pdvLimpandoCarrinho=false,pdvTentativaFinalizacao=null,pdvComandaMutacao=null,pdvComandaAtual={numero:7},pdvVendaAtual={id:91,itens:[{id:11,quantidade:2,status:'ATIVO'}]},pdvCarrinho=pdvVendaAtual.itens,pdvDraftPayloadPorItemVenda={};",
+    "function itensAtivosVendaPDV(){return pdvVendaAtual.itens;}",
+    ...['quantidadeComandaPDV','lerSelecaoComandaPDV','estadoMutacaoComandaPDV','recusaClaraComandaPDV','avisarMutacaoIncertaPDV','operacaoPendentePDV'].map(get),
+    'async '+get('recarregarOrigemComandaPDV'),
+    'async '+get(tipo==='transferir'?'confirmarTransferenciaPDV':'confirmarRetiradaPDV'),
+    get(tipo==='transferir'?'fecharTransferenciaPDV':'fecharRetiradaPDV'),
+    'return {confirm:'+(tipo==='transferir'?'confirmarTransferenciaPDV':'confirmarRetiradaPDV')+',close:'+(tipo==='transferir'?'fecharTransferenciaPDV':'fecharRetiradaPDV')+',state:()=>({venda:pdvVendaAtual,mutacao:pdvComandaMutacao}),reset:()=>{pdvComandaMutacao=null;}};'
+  ].join('\n');
+  const api=new Function(...Object.keys(env),code)(...Object.values(env));
+  const first=api.confirm();
+  await api.confirm();
+  api.close();
+  assert.equal(requests.length,1);
+  assert.equal(aberta,true);
+  assert.equal(camposModal.inert,true);
+  resolve({ok:false,status:503});
+  await first;
+  assert.equal(api.state().mutacao.estado,'incerta');
+  assert.equal(botao.disabled,true);
+  await api.confirm();
+  assert.equal(requests.length,1);
+  assert.equal(api.state().venda.id,91);
+  assert.ok(alerts.some(a=>String(a[1]).includes('Não repita')));
+  api.reset();
+  strategy=async(url)=>url==='/api/vendas/91'?{ok:true,json:async()=>({id:91,itens:[{id:11,quantidade:1,status:'ATIVO'}]})}:{ok:true,json:async()=>tipo==='transferir'?({destino:12,vendaDestinoId:92,itensMovidos:1,origemVazia:false}):({numero:7,itensRetirados:1,valor:4.5,comandaFechada:false})};
+  await api.confirm();
+  assert.equal(requests.length,3);
+  assert.equal(api.state().venda.itens[0].quantidade,1);
+  assert.equal(api.state().mutacao,null);
+  assert.equal(camposModal.inert,false);
+  assert.equal(aberta,false);
+  if(tipo==='retirar')assert.equal(nodes['pdv-retirar-gerente-senha'].value,'');
+}
+await testarMutacao('transferir');
+await testarMutacao('retirar');
+console.log('PASS transferências e retiradas: envio único, bloqueio de saída, resposta incerta e reconciliação.');
