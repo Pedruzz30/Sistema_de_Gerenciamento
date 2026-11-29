@@ -631,7 +631,7 @@ for (VendaItem item : itens) {
     }
 
     private static String decimalCanonico(BigDecimal valor) {
-        return valor == null ? null : valor.stripTrailingZeros().toPlainString();
+        return valor == null ? null : valor.stripTrailingZeros().toString();
     }
 
     private static void anexarCampo(StringBuilder payload, String valor) {

@@ -2,6 +2,13 @@ package service;
 
 import model.FormaPagamento;
 import model.Venda;
+import model.Usuario;
+import model.Permissao;
+import model.RegistroIdempotencia;
+import repository.VendaRepository;
+import repository.VendaItemRepository;
+import repository.RegistroIdempotenciaRepository;
+import java.util.Optional;
 import model.VendaPagamento;
 import org.junit.jupiter.api.Test;
 import repository.VendaPagamentoRepository;
@@ -60,5 +67,35 @@ class FinalizacaoPagamentoIdempotenciaTest {
         assertFalse(servico.pagamentosCorrespondemAoRegistrado(venda, null));
         when(repo.listarPorVenda(7L)).thenReturn(List.of());
         assertFalse(servico.pagamentosCorrespondemAoRegistrado(venda, List.of(dinheiro, pix)));
+    }
+
+    @Test
+    void replayDoServicoRecusaMudancaFinanceiraSemExecutarNovaVenda() {
+        var vendas = mock(VendaRepository.class);
+        var itens = mock(VendaItemRepository.class);
+        var registros = mock(RegistroIdempotenciaRepository.class);
+        var integracao = mock(IntegracaoCaixaLegadoService.class);
+        var venda = mock(Venda.class);
+        var usuario = mock(Usuario.class, RETURNS_DEEP_STUBS);
+        when(usuario.getClasse().possuiPermissao(Permissao.VER_VENDAS)).thenReturn(true);
+        when(venda.getId()).thenReturn(7L);
+        when(venda.getFilialId()).thenReturn(1L);
+        when(vendas.buscarPorIdComLock(7L)).thenReturn(Optional.of(venda));
+        when(vendas.buscarPorId(7L)).thenReturn(Optional.of(venda));
+        when(itens.listarAtivosPorVenda(7L)).thenReturn(List.of());
+        var original = List.of(pagamento(FormaPagamento.DINHEIRO, "34", "50", null));
+        var alterado = List.of(pagamento(FormaPagamento.PIX, "34", null, null));
+        String hash = FinalizacaoVendaService.hashFinalizacaoComPagamentos(
+                "operacao=FINALIZAR_VENDA|venda=7|filial=1|caixa=1", original);
+        when(registros.buscar(1L, "FINALIZAR_VENDA", "chave"))
+                .thenReturn(Optional.of(new RegistroIdempotencia(1L, 1L, "FINALIZAR_VENDA", "chave", hash, 7L)));
+        var servico = new FinalizacaoVendaService(vendas, itens, null, null, null, registros,
+                null, null, null, null, integracao, null);
+
+        assertSame(venda, servico.finalizar(usuario, 7L, "chave", 1, original));
+        assertThrows(ConflitoIdempotenciaException.class,
+                () -> servico.finalizar(usuario, 7L, "chave", 1, alterado));
+        verify(registros, never()).salvarEFlush(any());
+        verifyNoInteractions(integracao);
     }
 }
