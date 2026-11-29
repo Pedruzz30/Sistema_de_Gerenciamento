@@ -642,3 +642,24 @@ body.caixas-page #pdv-shell .pdv-troco .pdv-summary-label {color:#17643e;font-we
   body.caixas-page #pdv-shell :is(.pdv-section--single,.pdv-section__grid) {grid-template-columns:minmax(0,1fr);}
   body.caixas-page #pdv-shell .pdv-work-scan-format {display:none;}
 }
+
+/* Finalização: foco nos valores e confirmação; o catálogo permanece apenas como referência. */
+body.caixas-page #pdv-shell:has(#pdv-pagamento:not([hidden])) .pdv-catalog-panel {pointer-events:none;opacity:.62;}
+body.caixas-page #pdv-shell:has(#pdv-pagamento:not([hidden])) .pdv-work-cart-tools {display:none;}
+body.caixas-page #pdv-shell .pdv-work-payment-heading {display:grid;gap:4px;padding:10px 0 5px;}
+body.caixas-page #pdv-shell .pdv-work-payment-heading .pdv-work-payment-title {font-size:17px;font-weight:750;}
+body.caixas-page #pdv-shell .pdv-work-payment-heading>span {font-size:11px;color:var(--ink-3);}
+body.caixas-page #pdv-shell .pdv-work-payment-edit {display:grid;gap:9px;min-width:0;}
+body.caixas-page #pdv-shell .pdv-forma {display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px;min-height:46px;}
+body.caixas-page #pdv-shell .pdv-forma .pdv-work-icon svg {width:19px;height:19px;}
+body.caixas-page #pdv-shell .pdv-forma kbd {margin:0;}
+body.caixas-page #pdv-shell .pdv-forma--ativa {box-shadow:inset 0 0 0 1px var(--accent);}
+body.caixas-page #pdv-shell .pdv-work-cash-shortcuts {display:grid;gap:5px;font-size:11px;color:var(--ink-3);}
+body.caixas-page #pdv-shell #pdv-pag-notas {display:flex;flex-wrap:wrap;gap:5px;}
+body.caixas-page #pdv-shell #pdv-pag-notas button {border:1px solid var(--rule-strong);border-radius:6px;background:var(--paper-raised);color:var(--ink);font-size:12px;font-weight:650;padding:6px 9px;min-height:33px;cursor:pointer;}
+body.caixas-page #pdv-shell #pdv-pag-notas button:hover {border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink);}
+body.caixas-page #pdv-shell .pdv-work-payment-edit[inert] {opacity:.65;}
+body.caixas-page #pdv-shell .pdv-work-pending {background:var(--warn-soft);border:1px solid var(--rule);border-radius:7px;padding:10px;color:#704313;font-size:12px;line-height:1.5;}
+body.caixas-page #pdv-shell .pdv-pag-linha {padding:6px;border:1px solid var(--rule);border-radius:6px;align-items:center;}
+body.caixas-page #pdv-shell .pdv-troco .pdv-summary-value {font-size:26px;font-variant-numeric:tabular-nums;}
+@media(max-width:640px){body.caixas-page #pdv-shell #pdv-pag-notas button {min-height:44px;}body.caixas-page #pdv-shell .pdv-forma {min-height:48px;}}

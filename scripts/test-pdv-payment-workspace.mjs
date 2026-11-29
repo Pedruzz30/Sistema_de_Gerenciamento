@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+const html=await readFile('src/main/resources/static/caixas.html','utf8');
+const js=await readFile('src/main/resources/static/js/pdv.js','utf8');
+const css=await readFile('src/main/resources/static/css/caixas-refinement.css','utf8');
+new vm.Script(js);
+for(const id of ['pdv-pag-edicao','pdv-pag-pendente','pdv-pag-notas','pdv-pag-atalhos-dinheiro','btn-pdv-voltar-itens','pdv-pag-troco-label'])assert.equal(html.split('id="'+id+'"').length,2);
+assert.match(css,/\.pdv-work-payment-edit\[inert\]/);
+assert.match(js,/body: tentativa\.corpo/);
+assert.match(js,/const pagamentosCupom = tentativa\.pagamentosCupom/);
+const part=(start,end)=>js.slice(js.indexOf(start),js.indexOf(end,js.indexOf(start)));
+const nodes={};
+const modal={classList:{contains:()=>true}};
+const calls=[];
+const doc={getElementById(id){if(id==='modal-pdv')return modal;if(id==='pdv-pagamento')return {hidden:false};return nodes[id]||null;}};
+const source=part('function atalhosPDV(event) {',"document.addEventListener('keydown', atalhosPDV)");
+const run=new Function('document','PDV_FORMAS','confirmarPagamentoPDV','aplicarDescontoPDV','bloquearAlteracaoPagamentoPDV','selecionarFormaPDV', 'let pdvFinalizando=false,pdvTentativaFinalizacao=null;'+source+'\nreturn {key:atalhosPDV,lock:v=>{pdvTentativaFinalizacao=v;}};')(doc,[{codigo:'PIX',tecla:'F6'}],()=>calls.push('confirmar'),()=>calls.push('desconto'),()=>calls.push('bloqueado'),()=>calls.push('pix'));
+function key(target,extra={}){let prevented=false;run.key({key:'Enter',target,preventDefault(){prevented=true;},stopImmediatePropagation(){},...extra});return prevented;}
+for(const id of ['pdv-leitura','pdv-busca','pdv-cupom-auto','outro'])assert.equal(key({id,tagName:'INPUT',type:id==='pdv-cupom-auto'?'checkbox':'text',closest:()=>null}),false);
+assert.equal(key({id:'btn-pdv-voltar-itens',tagName:'BUTTON',closest:()=>({})}),false);
+assert.equal(calls.length,0);
+assert.equal(key({id:'pdv-pag-valor',tagName:'INPUT',type:'number',closest:()=>null}),true);
+assert.deepEqual(calls,['confirmar']);
+assert.equal(key({id:'pdv-pag-recebido',tagName:'INPUT',type:'number',closest:()=>null},{repeat:true}),true);
+assert.equal(calls.length,1);
+assert.equal(key({id:'pdv-desconto-entrada',tagName:'INPUT',closest:s=>s==='#pdv-desconto-form'?{}:null}),true);
+assert.deepEqual(calls,['confirmar','desconto']);
+assert.equal(key({id:'pdv-pag-valor',tagName:'INPUT',closest:()=>null},{isComposing:true}),false);
+run.lock({chave:'x'});
+assert.equal(key({id:'pdv-pag-valor',tagName:'INPUT',closest:()=>null}),true);
+assert.equal(key({id:'btn-pdv-confirmar-pagamento',tagName:'BUTTON',closest:()=>({})}),false);
+assert.deepEqual(calls,['confirmar','desconto','bloqueado']);
+const ler=new Function('document',part('function lerNumeroCampo(id) {','function bloquearAlteracaoPagamentoPDV() {')+'\nreturn lerNumeroCampo;')({getElementById:()=>nodes.campo});
+for(const [value,expected] of [['',null],['0',0],['34.50',34.5],['12,30',12.3],['-1',NaN],['1e3',NaN],['1.001',NaN],['Infinity',NaN]]){nodes.campo={value};assert.ok(Object.is(ler('campo'),expected),value);}
+nodes.campo={value:'',validity:{badInput:true}};assert.ok(Number.isNaN(ler('campo')));
+console.log('PASS pagamento: teclado contextual, proteção pendente, centavos e seletores.');

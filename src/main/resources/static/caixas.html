@@ -373,12 +373,15 @@
             Pagamento (F10)
           </button>
 
-          <div id="pdv-pagamento" class="pdv-pagamento" hidden><div class="pdv-work-payment-title">Forma de pagamento</div>
+          <div id="pdv-pagamento" class="pdv-pagamento" hidden>
+            <div class="pdv-work-payment-heading"><div class="pdv-work-payment-title">Finalização da venda</div><span>Selecione a forma e confira os valores.</span></div>
+            <div id="pdv-pag-edicao" class="pdv-work-payment-edit">
+            <div class="pdv-work-payment-title">Forma de pagamento</div>
             <div class="pdv-formas" role="group" aria-label="Forma de pagamento">
-              <button type="button" class="pdv-forma" data-forma-pdv="DINHEIRO" onclick="selecionarFormaPDV('DINHEIRO')"><kbd>F5</kbd> Dinheiro</button>
-              <button type="button" class="pdv-forma" data-forma-pdv="PIX" onclick="selecionarFormaPDV('PIX')"><kbd>F6</kbd> Pix</button>
-              <button type="button" class="pdv-forma" data-forma-pdv="DEBITO" onclick="selecionarFormaPDV('DEBITO')"><kbd>F7</kbd> Débito</button>
-              <button type="button" class="pdv-forma" data-forma-pdv="CREDITO" onclick="selecionarFormaPDV('CREDITO')"><kbd>F8</kbd> Crédito</button>
+              <button type="button" class="pdv-forma" data-forma-pdv="DINHEIRO" aria-pressed="false" onclick="selecionarFormaPDV('DINHEIRO')"><span class="pdv-work-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 9h.01M18 15h.01"/></svg></span><span>Dinheiro</span><kbd>F5</kbd></button>
+              <button type="button" class="pdv-forma" data-forma-pdv="PIX" aria-pressed="false" onclick="selecionarFormaPDV('PIX')"><span class="pdv-work-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m12 3 9 9-9 9-9-9zM7 12l3 3 2-2 2 2 3-3"/></svg></span><span>Pix</span><kbd>F6</kbd></button>
+              <button type="button" class="pdv-forma" data-forma-pdv="DEBITO" aria-pressed="false" onclick="selecionarFormaPDV('DEBITO')"><span class="pdv-work-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M7 15h4"/></svg></span><span>Débito</span><kbd>F7</kbd></button>
+              <button type="button" class="pdv-forma" data-forma-pdv="CREDITO" aria-pressed="false" onclick="selecionarFormaPDV('CREDITO')"><span class="pdv-work-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M7 15h4"/></svg></span><span>Crédito</span><kbd>F8</kbd></button>
             </div>
             <div class="pdv-desconto">
               <div id="pdv-desconto-form" class="pdv-desconto-form" hidden>
@@ -401,6 +404,7 @@
                 <input id="pdv-pag-recebido" class="input" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 50,00" oninput="renderPagamentoPDV()">
               </label>
             </div>
+            <div id="pdv-pag-atalhos-dinheiro" class="pdv-work-cash-shortcuts" hidden><span>Valor recebido rápido</span><div id="pdv-pag-notas" role="group" aria-label="Valores rápidos em dinheiro"></div><small>Em branco, considera o valor exato.</small></div>
             <div class="pdv-pag-links">
               <button type="button" class="pdv-pag-dividir" onclick="adicionarPagamentoPDV()" title="Lança este valor e deixa o resto para outra forma">+ Outra forma</button>
               <button type="button" class="pdv-pag-link" id="btn-pdv-dividir-conta" onclick="abrirDivisaoPDV()">Dividir (F9)</button>
@@ -408,10 +412,12 @@
             </div>
             <div id="pdv-divisao-info" class="pdv-divisao-info" hidden></div>
             <div id="pdv-pag-lista" class="pdv-pag-lista"></div>
+            </div>
+            <div id="pdv-pag-pendente" class="pdv-work-pending" role="status" hidden></div>
             <div class="pdv-summary-row"><span class="pdv-summary-label">Falta pagar</span><span class="pdv-summary-value" id="pdv-pag-restante">R$ 0,00</span></div>
-            <div class="pdv-summary-row pdv-troco"><span class="pdv-summary-label">Troco</span><span class="pdv-summary-value" id="pdv-pag-troco">R$ 0,00</span></div>
+            <div class="pdv-summary-row pdv-troco"><span class="pdv-summary-label" id="pdv-pag-troco-label">Troco previsto</span><span class="pdv-summary-value" id="pdv-pag-troco">R$ 0,00</span></div>
             <button type="button" id="btn-pdv-confirmar-pagamento" class="pdv-submit" onclick="confirmarPagamentoPDV()">Finalizar venda (Enter)</button>
-            <button type="button" class="pdv-clear-btn" onclick="cancelarPagamentoPDV()">Voltar aos itens (Esc)</button>
+            <button type="button" id="btn-pdv-voltar-itens" class="pdv-clear-btn" onclick="cancelarPagamentoPDV()">Voltar aos itens (Esc)</button>
           </div>
         </div>
       </aside>

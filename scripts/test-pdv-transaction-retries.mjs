@@ -51,6 +51,7 @@ await ctx.window.finalizarVendaPDV();
 assert.equal(attempts,2);
 assert.equal(requests[0][1].headers['Idempotency-Key'],requests[1][1].headers['Idempotency-Key'],
   'Retry of the same sale must send the same idempotency key');
+assert.equal(requests[0][1].body,requests[1][1].body,'Retry must use the identical payment body');
 assert.equal(ctx.window.__testPDV.getSale(),null,'Confirmed success can release cart');
 assert.equal(toasts.length,1);
 

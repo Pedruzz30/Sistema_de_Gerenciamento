@@ -30,6 +30,7 @@ let pdvTentativaFinalizacao = null;
 
 // Inicializa o ponto de venda para o caixa selecionado.
 async function abrirPDV(numeroCaixa) {
+  if (bloquearAlteracaoPagamentoPDV()) return;
   pdvNumeroCaixa = numeroCaixa;
   pdvCarrinho = [];
   pdvVendaAtual = null;
@@ -62,6 +63,7 @@ async function abrirPDV(numeroCaixa) {
 
 function mostrarPainelPDVMobile(painel) {
   if (painel !== 'produtos' && painel !== 'pedido') return;
+  if (painel === 'produtos' && (pdvFinalizando || pdvTentativaFinalizacao)) return;
   const shell = document.getElementById('pdv-shell');
   if (!shell) return;
   shell.dataset.mobilePanel = painel;
@@ -297,6 +299,7 @@ function filtrarProdutosPDV() {
 }
 
 async function adicionarAoCarrinho(itemId) {
+  if (!document.getElementById('pdv-pagamento')?.hidden) return;
   if (pdvFinalizando || pdvLimpandoCarrinho || pdvTentativaFinalizacao) {
     mostrarAlert('alert-pdv', 'Resolva a tentativa de venda pendente antes de alterar os itens.', 'error');
     return;
@@ -788,6 +791,7 @@ function itensAtivosVendaPDV() {
 }
 
 async function editarItemCarrinhoPDV(itemVendaId) {
+  if (bloquearAlteracaoPagamentoPDV()) return;
   const itemVenda = itensAtivosVendaPDV().find(item => Number(item.id) === Number(itemVendaId));
   if (!itemVenda) return;
   const item = pdvItensMap[itemVenda.itemCardapioId];
@@ -1020,6 +1024,7 @@ function lerDescontoPDV(texto) {
 }
 
 function abrirDescontoPDV() {
+  if (bloquearAlteracaoPagamentoPDV()) return;
   if (document.getElementById('pdv-pagamento').hidden) return;
   limparAlert('alert-pdv');
   document.getElementById('pdv-desconto-form').hidden = false;
@@ -1052,6 +1057,7 @@ async function enviarDescontoPDV(corpo) {
 }
 
 async function aplicarDescontoPDV() {
+  if (bloquearAlteracaoPagamentoPDV()) return;
   if (!pdvVendaAtual) return;
   limparAlert('alert-pdv');
   const pedido = lerDescontoPDV(document.getElementById('pdv-desconto-entrada').value);
@@ -1101,6 +1107,7 @@ async function aplicarDescontoPDV() {
 }
 
 async function retirarDescontoPDV() {
+  if (bloquearAlteracaoPagamentoPDV()) return;
   if (!pdvVendaAtual || descontoAtualPDV() <= 0) return;
   const resp = await enviarDescontoPDV({ valor: 0 });
   if (resp.ok) {
@@ -1114,21 +1121,30 @@ async function finalizarVendaPDV() {
   if (!pdvVendaAtual || pdvCarrinho.length === 0 || pdvFinalizando || pdvLimpandoCarrinho) return;
 
   const vendaId = pdvVendaAtual.id;
-  // Uma chave por tentativa de uma mesma venda. Reutilizar quando a
-  // resposta for incerta; a API verifica idempotência no PostgreSQL.
-  if (!pdvTentativaFinalizacao || pdvTentativaFinalizacao.vendaId !== vendaId) {
-    pdvTentativaFinalizacao = { vendaId, chave: gerarIdempotencyKeyPDV('finalizar') };
+  const repeticao = !!pdvTentativaFinalizacao;
+  if (repeticao && pdvTentativaFinalizacao.vendaId !== vendaId) {
+    mostrarAlert('alert-pdv', 'Existe outra venda com resultado pendente. Confira o caixa.', 'error');
+    return;
   }
-
+  // A mesma tentativa deve conservar tanto a chave quanto o corpo exato.
+  if (!pdvTentativaFinalizacao) {
+    const pagamentos = pdvPagamentos.map(p => ({
+      forma: p.forma,
+      valor: arred2(p.valor).toFixed(2),
+      valorRecebido: p.valorRecebido == null ? null : arred2(p.valorRecebido).toFixed(2)
+    }));
+    pdvTentativaFinalizacao = {
+      vendaId, chave: gerarIdempotencyKeyPDV('finalizar'),
+      corpo: JSON.stringify({ numeroCaixaLegado: pdvNumeroCaixa, pagamentos }),
+      total: calcularTotalCarrinho(), troco: trocoPDV(),
+      pagamentosCupom: pdvPagamentos.map(p => ({ ...p }))
+    };
+  }
+  const tentativa = pdvTentativaFinalizacao;
+  const { total, troco } = tentativa;
   const btn = document.getElementById('btn-pdv-confirmar-pagamento') || document.getElementById('btn-pdv-finalizar');
-  const total = calcularTotalCarrinho();
-  const troco = trocoPDV();
-  const pagamentos = pdvPagamentos.map(p => ({
-    forma: p.forma,
-    valor: arred2(p.valor).toFixed(2),
-    valorRecebido: p.valorRecebido == null ? null : arred2(p.valorRecebido).toFixed(2)
-  }));
   pdvFinalizando = true;
+  atualizarBloqueioPagamentoPDV();
   setLoading(btn, true);
   limparAlert('alert-pdv');
 
@@ -1139,15 +1155,17 @@ async function finalizarVendaPDV() {
         'Content-Type': 'application/json',
         'Idempotency-Key': pdvTentativaFinalizacao.chave
       },
-      body: JSON.stringify({ numeroCaixaLegado: pdvNumeroCaixa, pagamentos })
+      body: tentativa.corpo
     });
     if (!resp.ok) {
       const msg = await safeReadErrorMessage(resp, 'Erro ao finalizar venda.');
-      // Recusa clara (4xx): a venda não foi feita, a próxima tentativa usa outra chave.
-      // Erro do servidor: o resultado é incerto, a próxima tentativa reusa a mesma chave.
-      if (resp.status >= 400 && resp.status < 500) pdvTentativaFinalizacao = null;
-      mostrarAlert('alert-pdv', resp.status >= 500
-        ? msg + ' Mantenha o pedido e verifique o resultado antes de alterá-lo.' : msg, 'error');
+      // Depois de uma resposta incerta, uma recusa posterior não prova que
+      // a primeira requisição falhou. Conflitos/timeouts também são conservadores.
+      const recusaClara = !repeticao && resp.status >= 400 && resp.status < 500 &&
+        ![408,409,425,429].includes(resp.status);
+      if (recusaClara) pdvTentativaFinalizacao = null;
+      mostrarAlert('alert-pdv', pdvTentativaFinalizacao
+        ? msg + ' Mantenha o pedido e confira o resultado antes de alterá-lo.' : msg, 'error');
       bipPDV(false);
       await recarregarDisponibilidadePDV();
       renderCardapio();
@@ -1155,14 +1173,14 @@ async function finalizarVendaPDV() {
     }
 
     const vendaFinalizada = await resp.json();
-    if (vendaFinalizada.status !== 'FINALIZADA') {
+    if (vendaFinalizada.status !== 'FINALIZADA' || String(vendaFinalizada.id) !== String(vendaId)) {
       mostrarAlert('alert-pdv', 'O servidor não confirmou a finalização. Tente novamente sem alterar o pedido.', 'error');
       return;
     }
     pdvTentativaFinalizacao = null;
     // Venda confirmada: libera o pedido antes de tudo; o resto é tela e cupom.
     const comandaPaga = pdvComandaAtual;
-    const pagamentosCupom = pdvPagamentos.map(p => ({ ...p }));
+    const pagamentosCupom = tentativa.pagamentosCupom;
     pdvComandaAtual = null;
     pdvCarrinho = [];
     pdvVendaAtual = null;
@@ -1177,7 +1195,7 @@ async function finalizarVendaPDV() {
     });
     // Próximo cliente: o PDV continua aberto, com carrinho limpo e foco na leitura.
     atualizarComandaPDV();
-    cancelarPagamentoPDV();
+    cancelarPagamentoPDV(true);
     renderCarrinho();
     const mensagemTroco = troco > 0 ? ` · TROCO ${formatarMoedaPDV(troco)}` : '';
     const rotulo = comandaPaga ? `Comanda ${comandaPaga.numero} paga: ` : 'Venda de ';
@@ -1196,6 +1214,9 @@ async function finalizarVendaPDV() {
   } finally {
     pdvFinalizando = false;
     setLoading(btn, false);
+    atualizarBloqueioPagamentoPDV();
+    if (pdvTentativaFinalizacao) document.getElementById('btn-pdv-confirmar-pagamento')?.focus?.();
+    else if (!pdvVendaAtual) { mostrarPainelPDVMobile('produtos'); focarLeituraPDV(); }
   }
 }
 
@@ -1354,6 +1375,8 @@ async function buscarCodigoPDV(codigo) {
 async function lerCodigoPDV(event) {
   if (event && event.key !== 'Enter') return;
   if (event) event.preventDefault();
+  if (event?.repeat || event?.isComposing || bloquearAlteracaoPagamentoPDV()) return;
+  if (!document.getElementById('pdv-pagamento')?.hidden) return;
   const campo = document.getElementById('pdv-leitura');
   const { quantidade, codigo } = interpretarLeituraPDV(campo.value);
   campo.value = '';
@@ -1474,7 +1497,8 @@ function restantePDV() {
 }
 
 function abrirPagamentoPDV() {
-  if (!pdvVendaAtual || pdvCarrinho.length === 0) return;
+  if (bloquearAlteracaoPagamentoPDV() || !pdvVendaAtual || pdvCarrinho.length === 0) return;
+  if (!document.getElementById('pdv-pagamento')?.hidden) return;
   // Aviso antigo (ex.: código não cadastrado) ocuparia o espaço do troco.
   limparAlert('alert-pdv');
   pdvPagamentos = [];
@@ -1487,7 +1511,8 @@ function abrirPagamentoPDV() {
   setTimeout(() => document.getElementById('pdv-pag-recebido')?.focus(), 30);
 }
 
-function cancelarPagamentoPDV() {
+function cancelarPagamentoPDV(aposConfirmacao = false) {
+  if (!aposConfirmacao && bloquearAlteracaoPagamentoPDV()) return;
   pdvPagamentos = [];
   pdvDivisao = null;
   const formDesconto = document.getElementById('pdv-desconto-form');
@@ -1500,9 +1525,13 @@ function cancelarPagamentoPDV() {
 }
 
 function selecionarFormaPDV(codigo) {
+  if (bloquearAlteracaoPagamentoPDV()) return;
+  if (!PDV_FORMAS.some(f => f.codigo === codigo)) return;
   pdvFormaSelecionada = codigo;
   document.querySelectorAll('[data-forma-pdv]').forEach(btn => {
-    btn.classList.toggle('pdv-forma--ativa', btn.dataset.formaPdv === codigo);
+    const ativa = btn.dataset.formaPdv === codigo;
+    btn.classList.toggle('pdv-forma--ativa', ativa);
+    btn.setAttribute('aria-pressed', String(ativa));
   });
   const recebidoWrap = document.getElementById('pdv-pag-recebido-wrap');
   if (recebidoWrap) recebidoWrap.hidden = codigo !== 'DINHEIRO';
@@ -1515,16 +1544,74 @@ function selecionarFormaPDV(codigo) {
 }
 
 function lerNumeroCampo(id) {
-  const texto = (document.getElementById(id)?.value || '').trim().replace(',', '.');
-  return texto === '' ? null : Number(texto);
+  const campo = document.getElementById(id);
+  if (campo?.validity?.badInput) return NaN;
+  const texto = (campo?.value || '').trim().replace(',', '.');
+  if (texto === '') return null;
+  if (!/^\d+(?:\.\d{1,2})?$/.test(texto)) return NaN;
+  const n = Number(texto);
+  return Number.isFinite(n) && Number.isSafeInteger(Math.round(n * 100)) ? n : NaN;
+}
+
+function bloquearAlteracaoPagamentoPDV() {
+  if (!pdvFinalizando && !pdvTentativaFinalizacao) return false;
+  mostrarAlert('alert-pdv', pdvFinalizando ? 'Aguarde a confirmação da venda.' :
+    'Resultado pendente. Confira ou repita a mesma tentativa antes de alterar o pedido.', 'error');
+  return true;
+}
+function atualizarBloqueioPagamentoPDV() {
+  const bloqueado = pdvFinalizando || !!pdvTentativaFinalizacao;
+  const edicao = document.getElementById('pdv-pag-edicao');
+  if (edicao) edicao.inert = bloqueado;
+  const aviso = document.getElementById('pdv-pag-pendente');
+  if (aviso) {
+    aviso.hidden = !bloqueado;
+    aviso.textContent = pdvFinalizando ? 'Confirmando com o servidor. Não feche o terminal.' :
+      bloqueado ? 'Resultado não confirmado. A repetição mantém a mesma venda, valores e chave de segurança. Confira o caixa se a resposta continuar incerta.' : '';
+  }
+  const voltar = document.getElementById('btn-pdv-voltar-itens');
+  if (voltar) voltar.disabled = bloqueado;
+  const confirmar = document.getElementById('btn-pdv-confirmar-pagamento');
+  if (confirmar && !pdvFinalizando) {
+    confirmar.textContent = bloqueado ? 'Repetir confirmação (Enter)' :
+      restantePDV() <= 0 ? 'Finalizar venda (Enter)' : 'Lançar pagamento e finalizar (Enter)';
+  }
+}
+function valorRapidoDinheiroPDV(valor) {
+  if (bloquearAlteracaoPagamentoPDV() || pdvFormaSelecionada !== 'DINHEIRO' ||
+      document.getElementById('pdv-pagamento')?.hidden) return;
+  const base = lerNumeroCampo('pdv-pag-valor') ?? restantePDV();
+  const n = valor === 'exato' ? base : Number(valor);
+  if (!Number.isFinite(base) || base <= 0 || !Number.isFinite(n) || n < base) return;
+  const recebido = document.getElementById('pdv-pag-recebido');
+  if (!recebido) return;
+  recebido.value = n.toFixed(2);
+  renderPagamentoPDV();
+  recebido.focus();
+}
+function renderAtalhosDinheiroPDV() {
+  const wrap = document.getElementById('pdv-pag-atalhos-dinheiro');
+  const notas = document.getElementById('pdv-pag-notas');
+  if (!wrap || !notas) return;
+  const base = lerNumeroCampo('pdv-pag-valor') ?? restantePDV();
+  wrap.hidden = pdvFormaSelecionada !== 'DINHEIRO' || !Number.isFinite(base) || base <= 0 || restantePDV() <= 0;
+  if (wrap.hidden) return;
+  const valores = [5,10,20,50,100,200].filter(n => n > base).slice(0,3);
+  const chave = valores.join(',');
+  if (notas.dataset.valores === chave) return;
+  notas.dataset.valores = chave;
+  notas.innerHTML = '<button type="button" onclick="valorRapidoDinheiroPDV(\'exato\')">Exato</button>' +
+    valores.map(n => `<button type="button" onclick="valorRapidoDinheiroPDV(${n})">R$ ${n}</button>`).join('');
 }
 
 /** Adiciona o pagamento digitado. Retorna false se não fechou a conta. */
 function adicionarPagamentoPDV() {
+  if (bloquearAlteracaoPagamentoPDV()) return false;
   limparAlert('alert-pdv');
   const restante = restantePDV();
   let valor = lerNumeroCampo('pdv-pag-valor');
-  if (valor == null || Number.isNaN(valor)) valor = restante;
+  if (valor == null) valor = restante;
+  if (!Number.isFinite(valor)) { mostrarAlert('alert-pdv', 'Informe um valor monetário válido, com até dois centavos decimais.', 'error'); return false; }
   valor = arred2(valor);
   if (valor <= 0) { mostrarAlert('alert-pdv', 'Informe o valor do pagamento.', 'error'); return false; }
   if (valor > restante) {
@@ -1535,6 +1622,7 @@ function adicionarPagamentoPDV() {
   if (pdvFormaSelecionada === 'DINHEIRO') {
     recebido = lerNumeroCampo('pdv-pag-recebido');
     if (recebido != null) {
+      if (!Number.isFinite(recebido)) { mostrarAlert('alert-pdv', 'Informe um valor recebido válido.', 'error'); return false; }
       recebido = arred2(recebido);
       if (recebido < valor) { mostrarAlert('alert-pdv', 'O valor recebido é menor que o valor a pagar.', 'error'); return false; }
     }
@@ -1564,6 +1652,7 @@ function adicionarPagamentoPDV() {
 }
 
 function removerPagamentoPDV(indice) {
+  if (bloquearAlteracaoPagamentoPDV()) return;
   pdvPagamentos.splice(indice, 1);
   selecionarFormaPDV(pdvFormaSelecionada);
 }
@@ -1590,7 +1679,8 @@ function renderPagamentoPDV() {
   let trocoPrevisto = pdvDivisao ? 0 : trocoPDV();
   const recebidoDigitado = lerNumeroCampo('pdv-pag-recebido');
   const valorDigitado = lerNumeroCampo('pdv-pag-valor');
-  if (pdvFormaSelecionada === 'DINHEIRO' && recebidoDigitado != null) {
+  if (pdvFormaSelecionada === 'DINHEIRO' && recebidoDigitado != null && Number.isFinite(recebidoDigitado) &&
+      (valorDigitado == null || Number.isFinite(valorDigitado)) && restantePDV() > 0) {
     const base = valorDigitado == null ? restantePDV() : valorDigitado;
     trocoPrevisto = arred2(trocoPrevisto + Math.max(recebidoDigitado - base, 0));
   }
@@ -1604,12 +1694,17 @@ function renderPagamentoPDV() {
         : `Dividindo pelos itens: pessoa ${pessoa}${pdvDivisao.valorPendente != null ? ' · ' + formatarMoedaPDV(pdvDivisao.valorPendente) : ' · escolha os itens (F9)'}`;
     }
   }
+  const rotuloTroco = document.getElementById('pdv-pag-troco-label');
+  if (rotuloTroco) rotuloTroco.textContent = 'Troco previsto';
   document.getElementById('pdv-pag-troco').textContent = formatarMoedaPDV(trocoPrevisto);
+  renderAtalhosDinheiroPDV();
   document.getElementById('btn-pdv-confirmar-pagamento').textContent =
     restantePDV() <= 0 ? 'Finalizar venda (Enter)' : 'Lançar pagamento e finalizar (Enter)';
 }
 
 async function confirmarPagamentoPDV() {
+  if (pdvFinalizando || pdvLimpandoCarrinho || !pdvVendaAtual || document.getElementById('pdv-pagamento')?.hidden) return;
+  if (pdvTentativaFinalizacao) { await finalizarVendaPDV(); return; }
   if (restantePDV() > 0) {
     const ok = adicionarPagamentoPDV();
     if (!ok) return;
@@ -1623,6 +1718,7 @@ async function confirmarPagamentoPDV() {
 }
 
 function fecharPDV() {
+  if (bloquearAlteracaoPagamentoPDV()) return;
   // A comanda continua aberta no servidor: sair do PDV só a guarda.
   if (pdvComandaAtual) guardarComandaPDV();
   if (pdvCarrinho.length > 0
@@ -2169,6 +2265,7 @@ function itensJaPagosPDV() {
 }
 
 function abrirDivisaoPDV() {
+  if (bloquearAlteracaoPagamentoPDV()) return;
   if (document.getElementById('pdv-pagamento').hidden) return;
   limparAlert('alert-pdv-dividir');
   document.getElementById('pdv-dividir-pessoas').value = pdvDivisao && pdvDivisao.modo === 'iguais' ? String(pdvDivisao.pessoas) : '';
@@ -2254,6 +2351,7 @@ function somarItensDivisaoPDV() {
 }
 
 function confirmarDivisaoPDV() {
+  if (bloquearAlteracaoPagamentoPDV()) return;
   limparAlert('alert-pdv-dividir');
   if (pdvAbaDivisao === 'iguais') {
     const pessoas = Number(document.getElementById('pdv-dividir-pessoas').value);
@@ -2283,6 +2381,7 @@ function confirmarDivisaoPDV() {
 }
 
 function pararDivisaoPDV() {
+  if (bloquearAlteracaoPagamentoPDV()) return;
   pdvDivisao = null;
   fecharModal('modal-pdv-dividir');
   selecionarFormaPDV(pdvFormaSelecionada);
@@ -2512,6 +2611,7 @@ async function abrirComandaPDV(numero, cliente = '') {
 }
 
 function guardarComandaPDV() {
+  if (bloquearAlteracaoPagamentoPDV()) return;
   if (!pdvComandaAtual) return;
   const { numero } = pdvComandaAtual;
   const titulo = nomeComandaPDV(pdvComandaAtual);
@@ -3016,6 +3116,7 @@ function atualizarOperadorPDV() {
 }
 
 async function abrirTrocaOperadorPDV() {
+  if (bloquearAlteracaoPagamentoPDV()) return;
   limparAlert('alert-pdv-operador');
   document.getElementById('pdv-operador-pin').value = '';
   document.getElementById('pdv-operador-trocar').hidden = false;
@@ -3124,6 +3225,7 @@ function acionarAtalhoVisualPDV(acao) {
 function atalhosPDV(event) {
   const modal = document.getElementById('modal-pdv');
   if (!modal || !modal.classList.contains('open')) return;
+  if (event.isComposing || event.keyCode === 229) return;
   // Com o PDV aberto, o Esc é só dele: o atalho geral da página fecharia o PDV junto
   // (ao voltar do pagamento, ao desistir de sair ou ao fechar uma janela por cima).
   if (event.key === 'Escape' && !document.getElementById('modal-pdv-configuracao')?.classList.contains('open')) {
@@ -3174,6 +3276,19 @@ function atalhosPDV(event) {
   }
   if (document.getElementById('modal-pdv-configuracao')?.classList.contains('open')) return;
   const pagamentoAberto = !document.getElementById('pdv-pagamento')?.hidden;
+  // Atalhos financeiros nunca repetem por tecla mantida.
+  if (event.repeat && (/^F\d+$/.test(event.key) || event.key === 'Enter' || event.key === 'Escape' || event.altKey)) {
+    event.preventDefault();
+    return;
+  }
+  if (pdvFinalizando || pdvTentativaFinalizacao) {
+    if (event.key === 'Enter' && !pdvFinalizando && event.target?.id === 'btn-pdv-confirmar-pagamento') return;
+    if (/^F\d+$/.test(event.key) || event.key === 'Enter' || event.key === 'Escape' || event.altKey) {
+      event.preventDefault();
+      bloquearAlteracaoPagamentoPDV();
+    }
+    return;
+  }
 
   if (event.altKey && /^Digit[1-8]$/.test(event.code || '')) {
     event.preventDefault();
@@ -3188,8 +3303,8 @@ function atalhosPDV(event) {
   if (/^F[5-8]$/.test(event.key)) event.preventDefault();
   if (event.key === 'F12') { event.preventDefault(); abrirTrocaOperadorPDV(); return; }
   if (event.key === 'F10') { event.preventDefault(); if (!pagamentoAberto) abrirPagamentoPDV(); return; }
-  if (event.key === 'F4') { event.preventDefault(); alternarProximoAlternativoPDV(); return; }
-  if (event.key === 'F2') { event.preventDefault(); document.getElementById('pdv-busca')?.focus(); return; }
+  if (event.key === 'F4') { event.preventDefault(); if (!pagamentoAberto) alternarProximoAlternativoPDV(); return; }
+  if (event.key === 'F2') { event.preventDefault(); if (!pagamentoAberto) document.getElementById('pdv-busca')?.focus(); return; }
   if (event.key === 'F3') {
     event.preventDefault();
     // O pagamento põe o foco no valor recebido logo depois de abrir; o desconto vem em seguida.
@@ -3211,13 +3326,22 @@ function atalhosPDV(event) {
     if (forma) {
       event.preventDefault();
       selecionarFormaPDV(forma.codigo);
-      if (forma.codigo === 'DINHEIRO') document.getElementById('pdv-pag-recebido')?.focus();
+      document.getElementById(forma.codigo === 'DINHEIRO' ? 'pdv-pag-recebido' : 'pdv-pag-valor')?.focus();
       return;
     }
     if (event.key === 'Enter') {
-      event.preventDefault();
-      if (event.target && event.target.closest && event.target.closest('#pdv-desconto-form')) aplicarDescontoPDV();
-      else confirmarPagamentoPDV();
+      // Botões conservam a ativação nativa. Apenas os campos financeiros
+      // autorizados convertem Enter em confirmação; busca/leitor não pagam.
+      const alvo = event.target;
+      if (alvo?.closest?.('button, a, select, textarea, [role="button"]')) return;
+      if (alvo?.tagName !== 'INPUT' || alvo.type === 'checkbox' || alvo.type === 'radio') return;
+      if (alvo.closest?.('#pdv-desconto-form')) {
+        event.preventDefault();
+        aplicarDescontoPDV();
+      } else if (['pdv-pag-valor','pdv-pag-recebido'].includes(alvo.id)) {
+        event.preventDefault();
+        confirmarPagamentoPDV();
+      }
     }
     return;
   }
@@ -3344,6 +3468,7 @@ window.StockOSPDV = {
       aplicarDescontoPDV,
       cancelarPagamentoPDV,
       selecionarFormaPDV,
+      valorRapidoDinheiroPDV,
       adicionarPagamentoPDV,
       removerPagamentoPDV,
       renderPagamentoPDV,
