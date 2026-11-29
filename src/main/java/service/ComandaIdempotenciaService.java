@@ -41,7 +41,7 @@ public class ComandaIdempotenciaService {
         // Mantem o hash de clientes antigos, que nao enviavam a identidade do destino.
         Object payload = vendaDestinoEsperada == null ? Arrays.asList(usuario.getRu(), numero, venda, itens)
                 : Arrays.asList(usuario.getRu(), numero, venda, itens, vendaDestinoEsperada);
-        return executar("COMANDA_TRANSFERIR", venda, chave, payload,
+        return executar("COMANDA_TRANSFERIR", venda, chave, usuario.getRu(), payload,
                 ComandaService.Transferencia.class, () -> comandas.transferir(usuario, numero, venda, itens, vendaDestinoEsperada));
     }
 
@@ -50,20 +50,15 @@ public class ComandaIdempotenciaService {
                                            List<ComandaService.ItemRetirado> itens, String motivo, String chave) {
         Usuario responsavel = ComandaService.responsavelRetirada(operador, autorizador);
         // A senha nunca integra o recibo nem o hash; a permissao e conferida em cada tentativa.
-        return executar("COMANDA_RETIRAR", venda, chave,
+        return executar("COMANDA_RETIRAR", venda, chave, operador.getRu(),
                 Arrays.asList(operador.getRu(), responsavel.getRu(), numero, venda, itens, motivo),
                 ComandaService.Retirada.class, () -> comandas.retirar(operador, autorizador, numero, itens, motivo, venda));
     }
 
-    private <T> T executar(String operacao, long venda, String chaveBruta, Object payload,
+    private <T> T executar(String operacao, long venda, String chaveBruta, long operadorRu, Object payload,
                            Class<T> tipo, Supplier<T> acao) {
-        if (chaveBruta == null || chaveBruta.isBlank() || chaveBruta.trim().length() > 120) {
-            throw new IllegalArgumentException("Idempotency-Key invalida.");
-        }
-        String chave = chaveBruta.trim();
-        // Leitura escalar: nao carrega uma entidade de venda antes do lock adquirido pelo servico.
-        Long filial = jdbc.queryForList("select filial_id from vendas where id = ?", Long.class, venda)
-                .stream().findFirst().orElseThrow(() -> new ErroNegocioException("VENDA_NAO_ENCONTRADA", "Venda nao encontrada."));
+        String chave = validarChave(chaveBruta);
+        Long filial = filialDaVenda(venda);
         String hash = hash(payload);
         var existente = registros.buscar(filial, operacao, chave);
         if (existente.isPresent()) {
@@ -82,7 +77,9 @@ public class ComandaIdempotenciaService {
         }
         RegistroIdempotencia registro;
         try {
-            registro = registros.salvarEFlush(RegistroIdempotencia.iniciar(filial, operacao, chave, hash, venda));
+            registro = RegistroIdempotencia.iniciar(filial, operacao, chave, hash, venda);
+            registro.identificarOperador(operadorRu);
+            registro = registros.salvarEFlush(registro);
         } catch (DataIntegrityViolationException e) {
             throw new ConflitoIdempotenciaException("Outra tentativa registrou a chave. Reenvie a mesma requisicao.");
         }
@@ -90,6 +87,59 @@ public class ComandaIdempotenciaService {
         registro.concluirComResultado(venda, serializar(resultado));
         registros.salvar(registro);
         return resultado;
+    }
+
+    public record Recuperacao(boolean executada, boolean cancelada) {}
+
+    /**
+     * Resolve uma tentativa incerta sem repetir consumo ou exigir a senha gerencial.
+     * Se a chave ainda nao existe, reserva um marcador terminal: uma requisicao
+     * atrasada com a mesma chave nao pode executar depois da recuperacao.
+     */
+    @Transactional
+    public Recuperacao recuperar(Usuario usuario, String tipo, long venda, String chaveBruta) {
+        String operacao = switch (tipo == null ? "" : tipo) {
+            case "transferir" -> "COMANDA_TRANSFERIR";
+            case "retirar" -> "COMANDA_RETIRAR";
+            default -> throw new IllegalArgumentException("Tipo de operacao invalido.");
+        };
+        String chave = validarChave(chaveBruta);
+        Long filial = filialDaVenda(venda);
+        var existente = registros.buscar(filial, operacao, chave);
+        if (existente.isPresent()) {
+            RegistroIdempotencia registro = existente.get();
+            if (!java.util.Objects.equals(registro.getRecursoId(), venda)
+                    || !java.util.Objects.equals(registro.getOperadorRu(), usuario.getRu())) {
+                throw new SecurityException("A tentativa nao pertence a este operador e venda.");
+            }
+            if (!registro.estaConcluida() || registro.getResultadoJson() == null) {
+                throw new ConflitoIdempotenciaException("Resultado ainda nao confirmado. Consulte novamente.");
+            }
+            boolean cancelada = registro.mesmoPayload("RECUPERACAO_CANCELADA");
+            return new Recuperacao(!cancelada, cancelada);
+        }
+        RegistroIdempotencia marcador = RegistroIdempotencia.iniciar(filial, operacao, chave, "RECUPERACAO_CANCELADA", venda);
+        marcador.identificarOperador(usuario.getRu());
+        marcador.concluirComResultado(venda, "{\"cancelada\":true}");
+        try {
+            registros.salvarEFlush(marcador);
+        } catch (DataIntegrityViolationException e) {
+            throw new ConflitoIdempotenciaException("Outra tentativa registrou a chave. Consulte novamente.");
+        }
+        return new Recuperacao(false, true);
+    }
+
+    private String validarChave(String chave) {
+        if (chave == null || chave.isBlank() || chave.trim().length() > 120) {
+            throw new IllegalArgumentException("Idempotency-Key invalida.");
+        }
+        return chave.trim();
+    }
+
+    private Long filialDaVenda(long venda) {
+        // Leitura escalar, sem carregar entidades antes do lock da mutacao.
+        return jdbc.queryForList("select filial_id from vendas where id = ?", Long.class, venda)
+                .stream().findFirst().orElseThrow(() -> new ErroNegocioException("VENDA_NAO_ENCONTRADA", "Venda nao encontrada."));
     }
 
     private String serializar(Object valor) {

@@ -42,7 +42,9 @@ async function testarMutacao(tipo) {
     'pdv-retirar-autorizacao':{hidden:true},
     'pdv-retirar-gerente-senha':{value:'senha'}
   };
-  const env={document:{getElementById:id=>nodes[id]||botao,querySelectorAll:()=>campos},
+  const storage=new Map();
+  const env={usuario:{ru:7},window:{sessionStorage:{setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k)||null,removeItem:k=>storage.delete(k)}},
+    document:{getElementById:id=>nodes[id]||botao,querySelectorAll:()=>campos},
     fetch:async(...a)=>{if(a[0]==='/api/comandas')return {ok:true,json:async()=>[{numero:12,vendaId:92}]};requests.push(a);return strategy(...a);},
     mostrarAlert:(...a)=>alerts.push(a),limparAlert(){},setLoading:(b,v)=>b.disabled=v,
     fecharModal(){aberta=false;},focarLeituraPDV(){},renderCarrinho(){},renderCardapio(){},atualizarComandaPDV(){},
@@ -50,7 +52,7 @@ async function testarMutacao(tipo) {
   const code=[
     "let pdvNumeroCaixa=1,pdvFinalizando=false,pdvLimpandoCarrinho=false,pdvTentativaFinalizacao=null,pdvComandaMutacao=null,pdvComandaAtual={numero:7},pdvVendaAtual={id:91,itens:[{id:11,quantidade:2,status:'ATIVO'}]},pdvCarrinho=pdvVendaAtual.itens,pdvDraftPayloadPorItemVenda={};",
     "function itensAtivosVendaPDV(){return pdvVendaAtual.itens;}",
-    ...['gerarIdempotencyKeyPDV','quantidadeComandaPDV','lerSelecaoComandaPDV','estadoMutacaoComandaPDV','recusaClaraComandaPDV','avisarMutacaoIncertaPDV','operacaoPendentePDV'].map(get),
+    ...['chavePendenciaComandaPDV','registrarPendenciaComandaPDV','limparPendenciaComandaPDV','lerPendenciaComandaPDV','gerarIdempotencyKeyPDV','quantidadeComandaPDV','lerSelecaoComandaPDV','estadoMutacaoComandaPDV','recusaClaraComandaPDV','avisarMutacaoIncertaPDV','operacaoPendentePDV'].map(get),
     'async '+get('recarregarOrigemComandaPDV'),
     'async '+get(tipo==='transferir'?'confirmarTransferenciaPDV':'confirmarRetiradaPDV'),
     get(tipo==='transferir'?'fecharTransferenciaPDV':'fecharRetiradaPDV'),
@@ -70,6 +72,10 @@ async function testarMutacao(tipo) {
   resolve({ok:false,status:503});
   await first;
   assert.equal(api.state().mutacao.estado,'incerta');
+  assert.equal(storage.size,1);
+  const pendencia=JSON.parse([...storage.values()][0]);
+  assert.equal(pendencia.chave,requests[0][1].headers['Idempotency-Key']);
+  assert.deepEqual(Object.keys(pendencia).sort(),['chave','numeroOrigem','operadorRu','tipo','vendaOrigemId'].sort());
   assert.equal(botao.disabled,true);
   await api.confirm();
   assert.equal(requests.length,1);
@@ -82,6 +88,7 @@ async function testarMutacao(tipo) {
   assert.notEqual(requests[0][1].headers['Idempotency-Key'],requests[1][1].headers['Idempotency-Key']);
   assert.equal(api.state().venda.itens[0].quantidade,1);
   assert.equal(api.state().mutacao,null);
+  assert.equal(storage.size,0);
   assert.equal(camposModal.inert,false);
   assert.equal(aberta,false);
   if(tipo==='retirar')assert.equal(nodes['pdv-retirar-gerente-senha'].value,'');

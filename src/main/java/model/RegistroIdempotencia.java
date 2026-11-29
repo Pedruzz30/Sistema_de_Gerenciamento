@@ -41,6 +41,9 @@ public class RegistroIdempotencia {
     @Column(name = "payload_hash", nullable = false, length = 128)
     private String payloadHash;
 
+    @Column(name = "operador_ru")
+    private Long operadorRu;
+
     @Column(name = "resultado_json", length = 2048)
     private String resultadoJson;
 
@@ -148,6 +151,7 @@ private RegistroIdempotencia(long id,
         );
         copia.criadoEm = criadoEm;
         copia.resultadoJson = resultadoJson;
+        copia.operadorRu = operadorRu;
         return copia;
     }
 
@@ -165,6 +169,12 @@ private RegistroIdempotencia(long id,
     }
 
     public String getResultadoJson() { return resultadoJson; }
+    public Long getOperadorRu() { return operadorRu; }
+
+    public void identificarOperador(long ru) {
+        validar(ru > 0 && (operadorRu == null || operadorRu == ru), "Operador da idempotencia invalido.");
+        operadorRu = ru;
+    }
 
     /** Verifica se uma nova tentativa usa os mesmos dados da operação original. */
     public boolean mesmoPayload(String outroHash) {

@@ -275,6 +275,14 @@ class PdvBalcaoApiIntegrationTest {
         JsonNode parte = json(assertOk(postIdempotente(rotaParcial, corpoParcial, caixa, chaveParcial)));
         assertEquals(parte, json(assertOk(postIdempotente(rotaParcial, corpoParcial, caixa, chaveParcial))),
                 "Mesmo recibo sem mover outra lata");
+        var recuperar = Map.of("tipo", "transferir", "vendaOrigemId", vendaOrigem);
+        String rotaRecuperar = "/api/comandas/recuperar-operacao";
+        assertTrue(json(assertOk(postIdempotente(rotaRecuperar, recuperar, caixa, chaveParcial))).path("executada").asBoolean());
+        assertTrue(postIdempotente(rotaRecuperar, recuperar, gerente, chaveParcial).getStatusCode().is4xxClientError());
+        String chaveAtrasada = chaveParcial + "-atrasada";
+        assertTrue(json(assertOk(postIdempotente(rotaRecuperar, recuperar, caixa, chaveAtrasada))).path("cancelada").asBoolean());
+        assertTrue(postIdempotente(rotaParcial, corpoParcial, caixa, chaveAtrasada).getStatusCode().is4xxClientError());
+        assertTrue(json(assertOk(postIdempotente(rotaRecuperar, recuperar, caixa, chaveAtrasada))).path("cancelada").asBoolean());
         assertEquals(1, parte.path("itensMovidos").asInt());
         assertFalse(parte.path("origemVazia").asBoolean());
         assertBig("10", totalComanda(origem));
@@ -345,6 +353,9 @@ class PdvBalcaoApiIntegrationTest {
         JsonNode retirada = json(assertOk(postIdempotente(rotaParcial, corpoParcial, caixa, chaveParcial)));
         assertEquals(retirada, json(assertOk(postIdempotente(rotaParcial, corpoParcial, caixa, chaveParcial))),
                 "Mesmo recibo sem retirar outra lata");
+        assertTrue(json(assertOk(postIdempotente("/api/comandas/recuperar-operacao",
+                Map.of("tipo", "retirar", "vendaOrigemId", venda), caixa, chaveParcial))).path("executada").asBoolean(),
+                "Operador consulta apenas a conclusao, sem repetir a retirada nem a senha");
         assertTrue(postIdempotente(rotaParcial, Map.of("vendaOrigemId", venda, "itens", umaLata,
                 "motivo", "Motivo diferente", "autorizacao", gerenteOk), caixa, chaveParcial).getStatusCode().is4xxClientError());
         assertBig("5", retirada.path("valor").decimalValue());

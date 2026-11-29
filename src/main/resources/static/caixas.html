@@ -356,6 +356,10 @@
 
         <div class="pdv-cart-footer">
           <div class="alert-modal" id="alert-pdv" role="status" aria-live="polite"></div>
+          <div id="pdv-recuperar-operacao" hidden>
+            <button type="button" class="btn btn-primary" id="btn-pdv-recuperar-operacao" onclick="recuperarMutacaoComandaPDV()">Conferir tentativa anterior</button>
+            <p>Confirma o resultado no servidor ou cancela a tentativa que ainda não foi executada.</p>
+          </div>
           <div class="pdv-summary-row">
             <span class="pdv-summary-label">Subtotal</span>
             <span class="pdv-summary-value pdv-summary-value--muted" id="pdv-subtotal">R$ 0,00</span>

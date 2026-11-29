@@ -59,7 +59,8 @@ async function abrirPDV(numeroCaixa) {
   renderCarrinho();
   focarLeituraPDV();
   await Promise.all([carregarCardapioPDV(), carregarCodigosPDV(), carregarTeclasPDV()]);
-  focarLeituraPDV();
+  restaurarMutacaoComandaPDV();
+  if (!pdvComandaMutacao) focarLeituraPDV();
 }
 
 function mostrarPainelPDVMobile(painel) {
@@ -1783,12 +1784,87 @@ function estadoMutacaoComandaPDV(tipo,estado) {
   if(campos)campos.inert=!!estado;
   modal.querySelectorAll('.modal-close,.modal-footer button').forEach(b=>{b.disabled=!!estado;});
 }
+function chavePendenciaComandaPDV() {
+  return 'stockos.pdv.comanda-pendente.v1.' + pdvNumeroCaixa;
+}
+function registrarPendenciaComandaPDV(tipo,vendaOrigemId,numeroOrigem) {
+  const dados={tipo,vendaOrigemId,numeroOrigem,operadorRu:Number(usuario.ru),chave:gerarIdempotencyKeyPDV(tipo)};
+  // Nunca armazena corpo, credenciais do gerente ou dados de pagamento.
+  window.sessionStorage.setItem(chavePendenciaComandaPDV(),JSON.stringify(dados));
+  return dados.chave;
+}
+function limparPendenciaComandaPDV() {
+  window.sessionStorage.removeItem(chavePendenciaComandaPDV());
+}
+function lerPendenciaComandaPDV() {
+  const raw=window.sessionStorage.getItem(chavePendenciaComandaPDV());
+  if(!raw)return null;
+  const d=JSON.parse(raw);
+  if(!['transferir','retirar'].includes(d.tipo)||!Number.isSafeInteger(d.vendaOrigemId)||d.vendaOrigemId<=0
+      ||!Number.isSafeInteger(d.operadorRu)||d.operadorRu<=0||typeof d.chave!=='string'||!d.chave)throw Error('Pendência inválida');
+  return d;
+}
+function restaurarMutacaoComandaPDV() {
+  const aviso=document.getElementById('pdv-recuperar-operacao');
+  try {
+    const d=lerPendenciaComandaPDV();
+    if(!d){if(aviso)aviso.hidden=true;return;}
+    pdvComandaMutacao={tipo:d.tipo,estado:'recuperacao'};
+    if(aviso)aviso.hidden=false;
+    mostrarPainelPDVMobile('pedido');
+    mostrarAlert('alert-pdv','Há uma operação de comanda sem confirmação. Confira com o servidor antes de continuar.','error');
+  } catch {
+    pdvComandaMutacao={tipo:'recuperacao',estado:'incerta'};
+    mostrarAlert('alert-pdv','Não foi possível acessar o registro local de operações. Verifique a sessão do navegador.','error');
+  }
+}
+async function recuperarMutacaoComandaPDV() {
+  if(pdvComandaMutacao?.estado!=='recuperacao')return;
+  const botao=document.getElementById('btn-pdv-recuperar-operacao');
+  if(botao.disabled)return;
+  botao.disabled=true;
+  try {
+    const d=lerPendenciaComandaPDV();
+    if(!d||Number(usuario.ru)!==d.operadorRu)throw Error('Entre com o mesmo operador que iniciou a tentativa.');
+    const resp=await fetch('/api/comandas/recuperar-operacao',{
+      method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':d.chave},
+      body:JSON.stringify({tipo:d.tipo,vendaOrigemId:d.vendaOrigemId})
+    });
+    if(!resp.ok)throw Error(await safeReadErrorMessage(resp,'Não foi possível confirmar. Consulte novamente.'));
+    const r=await resp.json();
+    if(typeof r.executada!=='boolean'||typeof r.cancelada!=='boolean'||r.executada===r.cancelada)throw Error('Resposta inválida.');
+    const vendaResp=await fetch('/api/vendas/'+d.vendaOrigemId);
+    if(!vendaResp.ok)throw Error('Não foi possível conferir a venda original.');
+    const venda=await vendaResp.json();
+    if(String(venda.id)!==String(d.vendaOrigemId)||!Array.isArray(venda.itens)||!['RASCUNHO','CANCELADA','FINALIZADA'].includes(venda.status))throw Error('Venda original inválida.');
+    pdvVendaAtual=null;pdvComandaAtual=null;pdvCarrinho=[];pdvDraftPayloadPorItemVenda={};
+    if(venda.status==='RASCUNHO'){
+      if(d.numeroOrigem!=null){
+        const consulta=await fetch('/api/comandas');
+        if(!consulta.ok)throw Error('Não foi possível conferir a comanda original.');
+        const abertas=await consulta.json();
+        const origem=Array.isArray(abertas)&&abertas.find(c=>Number(c.numero)===d.numeroOrigem&&Number(c.vendaId)===d.vendaOrigemId);
+        if(!origem)throw Error('A comanda original mudou. Confira novamente.');
+        pdvComandaAtual={numero:d.numeroOrigem,cliente:origem.cliente||null};
+      }
+      pdvVendaAtual=venda;
+    }
+    atualizarComandaPDV();renderCarrinho();renderCardapio();
+    limparPendenciaComandaPDV();
+    pdvComandaMutacao=null;
+    document.getElementById('pdv-recuperar-operacao').hidden=true;
+    mostrarAlert('alert-pdv',r.executada?'Operação anterior confirmada. Pedido atualizado.':'Tentativa anterior cancelada com segurança. Pedido atualizado.','success');
+    focarLeituraPDV();
+  } catch(error) {
+    mostrarAlert('alert-pdv',error.message||'Resultado não confirmado. Consulte novamente.','error');
+  } finally {botao.disabled=false;}
+}
 function recusaClaraComandaPDV(status) {
   return status>=400&&status<500&&![408,409,425,429].includes(status);
 }
 function avisarMutacaoIncertaPDV(tipo) {
   estadoMutacaoComandaPDV(tipo,'incerta');
-  mostrarAlert('alert-pdv-'+tipo,'Resultado não confirmado. Não repita a operação. Confira a origem e o destino (se houver) em outra sessão; depois recarregue o terminal.','error');
+  mostrarAlert('alert-pdv-'+tipo,'Resultado não confirmado. Não repita a operação. Recarregue o terminal e use a opção de conferir a tentativa anterior.','error');
 }
 async function recarregarOrigemComandaPDV(vendaId) {
   const resp=await fetch('/api/vendas/'+vendaId);
@@ -1869,13 +1945,15 @@ async function confirmarTransferenciaPDV() {
     const encontrada = abertas.find(c => Number(c.numero) === destino);
     const vendaDestinoEsperada = encontrada ? Number(encontrada.vendaId) : 0;
     if (encontrada && (!Number.isSafeInteger(vendaDestinoEsperada) || vendaDestinoEsperada <= 0)) throw Error('Destino inválido');
+    const chave = registrarPendenciaComandaPDV('transferir',vendaOrigemId,origem?.numero??null);
     const resp = await fetch(`/api/comandas/${destino}/transferir`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': gerarIdempotencyKeyPDV('transferir') },
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': chave },
       body: JSON.stringify({ vendaOrigemId, vendaDestinoEsperada, itens: itens.map(({itemId,quantidade})=>({itemId,quantidade})) })
     });
     if (!resp.ok) {
       if (!recusaClaraComandaPDV(resp.status)) { avisarMutacaoIncertaPDV('transferir'); return; }
+      limparPendenciaComandaPDV();
       mostrarAlert('alert-pdv-transferir', await safeReadErrorMessage(resp, 'Não foi possível transferir.'), 'error');
       return;
     }
@@ -1891,6 +1969,7 @@ async function confirmarTransferenciaPDV() {
     } else {
       await recarregarOrigemComandaPDV(vendaOrigemId);
     }
+    limparPendenciaComandaPDV();
     fecharModal('modal-pdv-transferir');
     renderCardapio();
     const quantos = `${resultado.itensMovidos} ${resultado.itensMovidos === 1 ? 'item transferido' : 'itens transferidos'} para a comanda ${destino}`;
@@ -2266,13 +2345,15 @@ async function confirmarRetiradaPDV() {
   setLoading(botao, true);
   const numero = pdvComandaAtual.numero;
   try {
+    const chave = registrarPendenciaComandaPDV('retirar',vendaOrigemId,numero);
     const resp = await fetch(`/api/comandas/${numero}/retirar`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': gerarIdempotencyKeyPDV('retirar') },
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': chave },
       body: JSON.stringify({ ...corpo, vendaOrigemId })
     });
     if (!resp.ok) {
       if (!recusaClaraComandaPDV(resp.status)) { avisarMutacaoIncertaPDV('retirar'); return; }
+      limparPendenciaComandaPDV();
       mostrarAlert('alert-pdv-retirar', await safeReadErrorMessage(resp, 'Não foi possível tirar o item.'), 'error');
       if (resp.status === 403 && corpo.autorizacao) {
         document.getElementById('pdv-retirar-gerente-senha').value = '';
@@ -2293,6 +2374,7 @@ async function confirmarRetiradaPDV() {
     } else {
       await recarregarOrigemComandaPDV(vendaOrigemId);
     }
+    limparPendenciaComandaPDV();
     fecharModal('modal-pdv-retirar');
     renderCardapio();
     mostrarAlert('alert-pdv', `${formatarMoedaPDV(resultado.valor)} tirados da comanda ${numero}.`
@@ -3521,6 +3603,7 @@ window.StockOSPDV = {
       atualizarResumoComandaPDV,
       fecharTransferenciaPDV,
       confirmarTransferenciaPDV,
+      recuperarMutacaoComandaPDV,
       abrirRetiradaPDV,
       lancarTeclaPDV,
       abrirCozinha,

@@ -167,6 +167,20 @@ public class ComandaController {
 
     public record TransferirRequest(Long vendaOrigemId, List<ItemTransferirRequest> itens, Long vendaDestinoEsperada) {}
 
+    @PostMapping("/recuperar-operacao")
+    public ResponseEntity<service.ComandaIdempotenciaService.Recuperacao> recuperarOperacao(
+            @org.springframework.web.bind.annotation.RequestBody RecuperarRequest request,
+            @RequestHeader("Idempotency-Key") String chave,
+            @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {
+        if (request == null || request.vendaOrigemId() == null) {
+            throw new IllegalArgumentException("Informe a venda original.");
+        }
+        return ResponseEntity.ok(comandaIdempotenciaService.recuperar(operador(ruHeader),
+                request.tipo(), request.vendaOrigemId(), chave));
+    }
+
+    public record RecuperarRequest(String tipo, Long vendaOrigemId) {}
+
     @DeleteMapping("/{numero}")
     public ResponseEntity<Void> excluirVazia(@PathVariable int numero,
                                              @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {
