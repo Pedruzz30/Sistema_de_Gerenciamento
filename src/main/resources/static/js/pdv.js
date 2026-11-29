@@ -16,6 +16,8 @@ let pdvNumeroCaixa = null;
 let pdvCategorias = [];
 let pdvItens = [];
 let pdvItensMap = {};
+let pdvBuscaVariacoes = new Map();
+let pdvBuscaCodigos = new Map();
 let pdvDisponibilidadePorItem = {};
 let pdvCarrinho = [];
 let pdvCategoriaAtiva = 'todos';
@@ -91,15 +93,18 @@ async function carregarCardapioPDV() {
 
   try {
     const contexto = contextoOperacionalPDV();
-    const [categoriasResp, itensResp, disponibilidadeResp] = await Promise.all([
+    const [categoriasResp, itensResp, disponibilidadeResp, opcoesBusca] = await Promise.all([
       fetch('/api/cardapio/categorias'),
       fetch('/api/cardapio/itens'),
-      fetch(urlDisponibilidadePDV(contexto))
+      fetch(urlDisponibilidadePDV(contexto)),
+      // Uma consulta em lote, nunca uma requisição por produto ou tecla digitada.
+      fetch('/api/pdv/teclas/opcoes').then(r => r.ok ? r.json() : []).catch(() => [])
     ]);
     if (!categoriasResp.ok || !itensResp.ok) throw new Error();
 
     pdvCategorias = await categoriasResp.json();
     pdvItens = await itensResp.json();
+    pdvBuscaVariacoes = agruparVariacoesBuscaPDV(opcoesBusca);
     pdvDisponibilidadePorItem = disponibilidadeResp.ok
       ? normalizarDisponibilidadePDV(await disponibilidadeResp.json())
       : {};
@@ -109,7 +114,6 @@ async function carregarCardapioPDV() {
       pdvItensMap[item.id] = item;
     });
 
-    renderTabsCategorias();
     renderCardapio();
   } catch (error) {
     console.error('Erro ao carregar cardapio do PDV:', error);
@@ -144,18 +148,18 @@ function getCategoriaByCodigo(codigo) {
     || { codigo, nomeExibicao: 'Cardapio', ordemExibicao: 999 };
 }
 
-function countItensCategoria(codigo) {
-  return pdvItens.filter(item => item.categoriaCodigo === codigo).length;
+function countItensCategoria(codigo, itens = pdvItens) {
+  return itens.filter(item => item.categoriaCodigo === codigo).length;
 }
 
-function renderTabsCategorias() {
+function renderTabsCategorias(resultados = resultadosBuscaPDV()) {
   const container = document.getElementById('pdv-categorias');
   const tabs = [{ codigo: 'todos', nomeExibicao: 'Todos' }].concat(pdvCategorias);
 
   container.innerHTML = tabs.map(categoria => {
     const config = getCategoriaConfig(categoria.codigo);
     const ativo = categoria.codigo === pdvCategoriaAtiva;
-    const total = categoria.codigo === 'todos' ? pdvItens.length : countItensCategoria(categoria.codigo);
+    const total = categoria.codigo === 'todos' ? resultados.length : countItensCategoria(categoria.codigo, resultados);
 
     return `<button
       type="button"
@@ -173,52 +177,106 @@ function renderTabsCategorias() {
 
 function selecionarCategoriaPDV(codigo) {
   pdvCategoriaAtiva = codigo;
-  renderTabsCategorias();
   renderCardapio();
 }
 
+// A mesma normalização vale para a consulta e para os dados do catálogo.
+function normalizarBuscaCardapioPDV(texto) {
+  return String(texto ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/(\d)(?=\p{L})|(\p{L})(?=\d)/gu, '$1$2 ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+function agruparVariacoesBuscaPDV(opcoes) {
+  const grupos = new Map();
+  for (const v of Array.isArray(opcoes) ? opcoes : []) {
+    const id = Number(v?.itemCardapioId);
+    if (!Number.isSafeInteger(id) || id <= 0 || !v.variacaoNome) continue;
+    if (!grupos.has(id)) grupos.set(id, []);
+    grupos.get(id).push(v.variacaoNome);
+  }
+  return grupos;
+}
+
 function getBuscaAtualPDV() {
-  return (document.getElementById('pdv-busca').value || '').toLowerCase().trim();
+  return (document.getElementById('pdv-busca')?.value || '').trim();
+}
+
+// Cada palavra precisa aparecer no índice. Números comparam o início do
+// token (500 encontra 500ml, não 1500ml). Não há escolha automática de item.
+function termosCombinamBuscaPDV(indice, termos) {
+  const palavras = indice.split(' ');
+  return termos.every(t => /^\d+$/.test(t)
+    ? palavras.some(p => p.startsWith(t)) : indice.includes(t));
+}
+
+function pontuacaoBuscaPDV(item, busca) {
+  const consulta = normalizarBuscaCardapioPDV(busca);
+  if (!consulta) return 0;
+  const termos = consulta.split(' ');
+  const nome = normalizarBuscaCardapioPDV(item.nome);
+  if (nome === consulta) return 400;
+  if (nome.startsWith(consulta)) return 300;
+  if (termosCombinamBuscaPDV(nome, termos)) return 200;
+  const indice = normalizarBuscaCardapioPDV([
+    item.nome, item.descricaoCurta, item.categoriaNomeExibicao,
+    item.categoriaCodigo, item.codigo, item.tipoItem,
+    ...(pdvBuscaVariacoes.get(Number(item.id)) || []),
+    ...(pdvBuscaCodigos.get(Number(item.id)) || [])
+  ].filter(Boolean).join(' '));
+  return termosCombinamBuscaPDV(indice, termos) ? 100 : -1;
 }
 
 function itemCombinaBusca(item, busca) {
-  if (!busca) return true;
-  const indice = [
-    item.nome,
-    item.descricaoCurta,
-    item.categoriaNomeExibicao,
-    item.tipoItem
-  ].filter(Boolean).join(' ').toLowerCase();
-  return indice.includes(busca);
+  return pontuacaoBuscaPDV(item, busca) >= 0;
 }
 
-function itensFiltradosPDV() {
-  const busca = getBuscaAtualPDV();
+function resultadosBuscaPDV(busca = getBuscaAtualPDV()) {
+  if (!normalizarBuscaCardapioPDV(busca)) return pdvItens;
+  return pdvItens.map(item => ({ item, pontos: pontuacaoBuscaPDV(item, busca) }))
+    .filter(r => r.pontos >= 0).sort((a, b) => b.pontos - a.pontos).map(r => r.item);
+}
 
-  return pdvItens.filter(item => {
-    const mesmaCategoria = pdvCategoriaAtiva === 'todos' || item.categoriaCodigo === pdvCategoriaAtiva;
-    return mesmaCategoria && itemCombinaBusca(item, busca);
-  });
+function itensFiltradosPDV(resultados = resultadosBuscaPDV()) {
+  return pdvCategoriaAtiva === 'todos' ? resultados
+    : resultados.filter(item => item.categoriaCodigo === pdvCategoriaAtiva);
+}
+
+function limparBuscaCardapioPDV() {
+  const campo = document.getElementById('pdv-busca');
+  if (!campo) return;
+  campo.value = '';
+  filtrarProdutosPDV();
+  campo.focus();
 }
 
 function renderCardapio() {
-  const itensFiltrados = itensFiltradosPDV();
+  const resultados = resultadosBuscaPDV();
+  const itensFiltrados = itensFiltradosPDV(resultados);
   const busca = getBuscaAtualPDV();
   const grid = document.getElementById('pdv-produtos-grid');
+  // Os contadores refletem a pesquisa em todas as categorias, sem trocar
+  // automaticamente a categoria que o operador escolheu.
+  renderTabsCategorias(resultados);
 
   if (itensFiltrados.length === 0) {
+    const outraCategoria = pdvCategoriaAtiva !== 'todos' && resultados.length > 0;
     grid.innerHTML = emptyStateMarkup({
       icon: 'search',
-      title: busca ? 'Nenhum item encontrado' : 'Cardapio vazio',
+      title: busca ? 'Nenhum item encontrado' : 'Cardápio vazio',
       copy: busca
-        ? `Nenhum item corresponde a busca "${busca}".`
-        : 'Cadastre itens de cardapio para iniciar vendas neste caixa.'
+        ? (outraCategoria
+          ? 'Há resultados em outras categorias. Selecione Todos para ver.'
+          : 'Nenhum item corresponde à busca "' + busca + '". Tente outro nome, medida ou código.')
+        : 'Nenhum item disponível nesta categoria.',
+      actions: (outraCategoria ? '<button type="button" class="btn btn-outline" onclick="selecionarCategoriaPDV(\'todos\')">Ver todos</button>' : '')
+        + (busca ? '<button type="button" class="btn btn-outline" onclick="limparBuscaCardapioPDV()">Limpar busca</button>' : '')
     });
     return;
   }
 
-  if (pdvCategoriaAtiva !== 'todos') {
-    grid.innerHTML = `<div class="pdv-section pdv-section--single">${itensFiltrados.map(renderCardProduto).join('')}</div>`;
+  if (pdvCategoriaAtiva !== 'todos' || normalizarBuscaCardapioPDV(busca)) {
+    grid.innerHTML = '<div class="pdv-section pdv-section--single">' + itensFiltrados.map(renderCardProduto).join('') + '</div>';
     return;
   }
 
@@ -1358,8 +1416,22 @@ function bipPDV(sucesso) {
   } catch (_) { /* sem áudio: segue sem som */ }
 }
 
+function indexarCodigosBuscaPDV() {
+  const grupos = new Map();
+  for (const leitura of Object.values(pdvCodigosCache)) {
+    for (const v of [leitura.variacao, ...(leitura.alternativas || [])]) {
+      const id = Number(v?.itemCardapioId);
+      if (!Number.isSafeInteger(id) || id <= 0 || !leitura.codigo) continue;
+      if (!grupos.has(id)) grupos.set(id, new Set());
+      grupos.get(id).add(leitura.codigo);
+    }
+  }
+  pdvBuscaCodigos = grupos;
+}
+
 async function carregarCodigosPDV() {
   pdvCodigosCache = {};
+  pdvBuscaCodigos = new Map();
   try {
     const resp = await fetch('/api/pdv/codigos');
     if (!resp.ok) return;
@@ -1373,6 +1445,8 @@ async function carregarCodigosPDV() {
     Object.values(pdvCodigosCache).forEach(leitura => {
       if (!leitura.variacao && leitura.alternativas.length) leitura.variacao = leitura.alternativas.shift();
     });
+    indexarCodigosBuscaPDV();
+    if (getBuscaAtualPDV() && document.getElementById('pdv-produtos-grid')) renderCardapio();
   } catch (_) {
     // Sem cache: cada leitura consulta o servidor.
   }
@@ -1392,6 +1466,7 @@ async function buscarCodigoPDV(codigo) {
   if (!resp.ok) throw new Error(await safeReadErrorMessage(resp, 'Falha ao consultar o código.'));
   const leitura = await resp.json();
   pdvCodigosCache[codigo] = leitura;
+  indexarCodigosBuscaPDV();
   return leitura;
 }
 
@@ -3601,6 +3676,7 @@ window.StockOSPDV = {
       renderTabsCategorias,
       selecionarCategoriaPDV,
       getBuscaAtualPDV,
+      limparBuscaCardapioPDV,
       itemCombinaBusca,
       itensFiltradosPDV,
       renderCardapio,
