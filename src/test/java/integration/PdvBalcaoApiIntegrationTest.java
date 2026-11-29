@@ -646,6 +646,40 @@ class PdvBalcaoApiIntegrationTest {
     }
 
     @Test
+    void pedidoMobileIdempotenteAbreUmaVezEReproduzReciboAposReutilizacao() throws Exception {
+        String sufixo = sufixoUnico();
+        String ean = ean13(sufixo + "2");
+        int numero = numerosDeComandaLivres(9000, 9899, 1);
+        assertOk(post("/api/produtos/revenda", revenda("Mobile idempotente " + sufixo, ean, ""), gerente));
+        long variacao = json(assertOk(get("/api/pdv/codigos/" + ean, caixa))).path("variacao").path("variacaoId").asLong();
+        String rota = "/api/comandas/" + numero + "/lancar";
+        String chave = "mobile-" + sufixo;
+        var corpo = Map.of("vendaEsperada", 0, "cliente", "Cliente original",
+                "itens", List.of(Map.of("variacaoId", variacao, "quantidade", "2")));
+        var concorrentes = executarEmParalelo(
+                () -> postIdempotente(rota, corpo, caixa, chave),
+                () -> postIdempotente(rota, corpo, caixa, chave));
+        assertTrue(concorrentes.stream().anyMatch(r -> r.getStatusCode().is2xxSuccessful()));
+        assertTrue(concorrentes.stream().allMatch(r -> r.getStatusCode().is2xxSuccessful() || r.getStatusCode().is4xxClientError()));
+        JsonNode recibo = json(assertOk(postIdempotente(rota, corpo, caixa, chave)));
+        long venda = recibo.path("vendaId").asLong();
+        assertTrue(venda > 0);
+        assertEquals(numero, recibo.path("numero").asInt());
+        assertBig("10", totalComanda(numero));
+        assertTrue(postIdempotente(rota, corpo, gerente, chave).getStatusCode().is4xxClientError());
+        assertTrue(postIdempotente(rota, Map.of("vendaEsperada", 0, "cliente", "Outro",
+                "itens", corpo.get("itens")), caixa, chave).getStatusCode().is4xxClientError());
+        JsonNode detalhe = json(assertOk(get("/api/vendas/" + venda, caixa)));
+        long item = detalhe.path("itens").get(0).path("id").asLong();
+        assertOk(post("/api/comandas/" + numero + "/retirar", Map.of("motivo", "Teste de fechamento",
+                "itens", List.of(Map.of("itemId", item, "quantidade", "2"))), gerente));
+        long nova = json(assertOk(post("/api/comandas/" + numero + "/abrir", Map.of("cliente", "Novo cliente"), caixa))).path("vendaId").asLong();
+        assertNotEquals(venda, nova);
+        assertEquals(recibo, json(assertOk(postIdempotente(rota, corpo, caixa, chave))));
+        assertBig("0", totalComanda(numero));
+    }
+
+    @Test
     void pedidoDoCelularAbreAComandaESomaNaMesmaLinha() throws Exception {
         String sufixo = sufixoUnico();
         String eanLata = ean13(sufixo + "5");

@@ -55,6 +55,57 @@ public class ComandaIdempotenciaService {
                 ComandaService.Retirada.class, () -> comandas.retirar(operador, autorizador, numero, itens, motivo, venda));
     }
 
+    public record LancamentoRecibo(int numero, long vendaId) {}
+
+    /**
+     * A chave é reservada antes de abrir o cartão: inclusive o primeiro pedido
+     * (que ainda não tem venda) é atômico e repetível. O recibo guarda somente
+     * a identidade da venda, não uma cópia potencialmente grande da conta.
+     */
+    @Transactional
+    public LancamentoRecibo lancar(Usuario usuario, int numero, List<ComandaService.ItemLancado> itens,
+                                   String cliente, Long vendaEsperada, String chaveBruta) {
+        if (vendaEsperada == null || vendaEsperada < 0) {
+            throw new IllegalArgumentException("Informe a identidade observada da comanda.");
+        }
+        // Comandas hoje são abertas exclusivamente na filial padrão por VendaService.
+        Long filial = ProdutoEstoqueService.FILIAL_PADRAO_ID;
+        if (vendaEsperada > 0 && !filial.equals(filialDaVenda(vendaEsperada))) {
+            throw new SecurityException("Venda fora da filial de comandas.");
+        }
+        String operacao = "COMANDA_LANCAR";
+        String chave = validarChave(chaveBruta);
+        String hash = hash(Arrays.asList(usuario.getRu(), numero, vendaEsperada, itens, model.Comanda.normalizarCliente(cliente)));
+        var existente = registros.buscar(filial, operacao, chave);
+        if (existente.isPresent()) {
+            var registro = existente.get();
+            if (!java.util.Objects.equals(registro.getOperadorRu(), usuario.getRu()) || !registro.mesmoPayload(hash)) {
+                throw new ConflitoIdempotenciaException("Chave reutilizada com dados diferentes.");
+            }
+            if (!registro.estaConcluida() || registro.getResultadoJson() == null) {
+                throw new ConflitoIdempotenciaException("Pedido ainda sem recibo. Reenvie a mesma tentativa.");
+            }
+            try {
+                return json.readValue(registro.getResultadoJson(), LancamentoRecibo.class);
+            } catch (JsonProcessingException e) {
+                throw new IllegalStateException("Recibo de lançamento inválido.", e);
+            }
+        }
+        RegistroIdempotencia registro = RegistroIdempotencia.iniciar(filial, operacao, chave, hash,
+                vendaEsperada == 0 ? null : vendaEsperada);
+        registro.identificarOperador(usuario.getRu());
+        try {
+            registro = registros.salvarEFlush(registro);
+        } catch (DataIntegrityViolationException e) {
+            throw new ConflitoIdempotenciaException("Outra tentativa registrou a chave. Reenvie o mesmo pedido.");
+        }
+        var detalhe = comandas.lancar(usuario, numero, itens, cliente, vendaEsperada);
+        var recibo = new LancamentoRecibo(numero, detalhe.vendaId());
+        registro.concluirComResultado(recibo.vendaId(), serializar(recibo));
+        registros.salvar(registro);
+        return recibo;
+    }
+
     private <T> T executar(String operacao, long venda, String chaveBruta, long operadorRu, Object payload,
                            Class<T> tipo, Supplier<T> acao) {
         String chave = validarChave(chaveBruta);

@@ -59,14 +59,20 @@ public class ComandaController {
 
     /** O pedido do atendente, lançado de uma vez (usado pelo celular). */
     @PostMapping("/{numero}/lancar")
-    public ResponseEntity<ComandaService.Detalhe> lancar(
+    public ResponseEntity<?> lancar(
             @PathVariable int numero,
             @org.springframework.web.bind.annotation.RequestBody LancarRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String chave,
             @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {
         Usuario usuario = operador(ruHeader);
         List<ComandaService.ItemLancado> itens = request == null || request.itens() == null ? List.of()
                 : request.itens().stream()
                 .map(i -> i == null || i.variacaoId() == null ? null : new ComandaService.ItemLancado(i.variacaoId(), i.quantidade())).toList();
+        if (chave != null) {
+            if (request == null) throw new IllegalArgumentException("Informe o pedido.");
+            return ResponseEntity.ok(comandaIdempotenciaService.lancar(usuario, numero, itens,
+                    request.cliente(), request.vendaEsperada(), chave));
+        }
         return ResponseEntity.ok(comandaService.lancar(usuario, numero, itens, request == null ? null : request.cliente(), request == null ? null : request.vendaEsperada()));
     }
 
