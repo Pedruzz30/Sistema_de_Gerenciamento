@@ -52,6 +52,10 @@ try {
   assert.equal(await pagina.locator('.comanda-cartao').count(),0);
   await pagina.locator('[data-comandas-filter="consumo"]').click();
   assert.equal(await pagina.locator('.comanda-cartao').count(),2);
+  assert.equal(await pagina.locator('.comandas-sort-chevron svg').count(),1);
+  assert.equal(await pagina.locator('#comandas-ordenacao option').count(),6);
+  await pagina.locator('#comandas-ordenacao').focus();
+  assert.equal(await pagina.locator('#comandas-ordenacao').evaluate(el => el === document.activeElement),true);
   await pagina.selectOption('#comandas-ordenacao','menor');
   assert.equal(await pagina.locator('.comanda-cartao').first().getAttribute('data-comanda'),'12');
   await pagina.fill('#comandas-busca','c007');
