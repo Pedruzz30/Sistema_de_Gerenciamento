@@ -63,7 +63,8 @@ async function abrirPDV(numeroCaixa) {
 
 function mostrarPainelPDVMobile(painel) {
   if (painel !== 'produtos' && painel !== 'pedido') return;
-  if (painel === 'produtos' && (pdvFinalizando || pdvTentativaFinalizacao)) return;
+  if (painel === 'produtos' && (pdvFinalizando || pdvTentativaFinalizacao ||
+      document.getElementById('pdv-pagamento')?.hidden === false)) return;
   const shell = document.getElementById('pdv-shell');
   if (!shell) return;
   shell.dataset.mobilePanel = painel;
@@ -1107,8 +1108,8 @@ async function aplicarDescontoPDV() {
 }
 
 async function retirarDescontoPDV() {
-  if (bloquearAlteracaoPagamentoPDV()) return;
   if (!pdvVendaAtual || descontoAtualPDV() <= 0) return;
+  if (bloquearAlteracaoPagamentoPDV()) return;
   const resp = await enviarDescontoPDV({ valor: 0 });
   if (resp.ok) {
     mostrarAlert('alert-pdv', 'Desconto retirado. Se ainda valer, aplique de novo no pagamento (F3).', 'info');
@@ -1497,7 +1498,7 @@ function restantePDV() {
 }
 
 function abrirPagamentoPDV() {
-  if (bloquearAlteracaoPagamentoPDV() || !pdvVendaAtual || pdvCarrinho.length === 0) return;
+  if (bloquearAlteracaoPagamentoPDV() || pdvLimpandoCarrinho || !pdvVendaAtual || pdvCarrinho.length === 0) return;
   if (!document.getElementById('pdv-pagamento')?.hidden) return;
   // Aviso antigo (ex.: código não cadastrado) ocuparia o espaço do troco.
   limparAlert('alert-pdv');
@@ -1505,6 +1506,8 @@ function abrirPagamentoPDV() {
   pdvDivisao = null;
   selecionarFormaPDV('DINHEIRO');
   document.getElementById('pdv-pagamento').hidden = false;
+  const catalogo = document.getElementById('pdv-shell')?.querySelector?.('.pdv-catalog-panel');
+  if (catalogo) catalogo.inert = true;
   document.getElementById('btn-pdv-finalizar').hidden = true;
   mostrarPainelPDVMobile('pedido');
   renderPagamentoPDV();
@@ -1519,6 +1522,8 @@ function cancelarPagamentoPDV(aposConfirmacao = false) {
   if (formDesconto) formDesconto.hidden = true;
   retirarDescontoPDV();
   document.getElementById('pdv-pagamento').hidden = true;
+  const catalogo = document.getElementById('pdv-shell')?.querySelector?.('.pdv-catalog-panel');
+  if (catalogo) catalogo.inert = false;
   document.getElementById('btn-pdv-finalizar').hidden = false;
   mostrarPainelPDVMobile('produtos');
   focarLeituraPDV();
@@ -1611,7 +1616,7 @@ function adicionarPagamentoPDV() {
   const restante = restantePDV();
   let valor = lerNumeroCampo('pdv-pag-valor');
   if (valor == null) valor = restante;
-  if (!Number.isFinite(valor)) { mostrarAlert('alert-pdv', 'Informe um valor monetário válido, com até dois centavos decimais.', 'error'); return false; }
+  if (!Number.isFinite(valor)) { mostrarAlert('alert-pdv', 'Informe um valor monetário válido, com até duas casas decimais.', 'error'); return false; }
   valor = arred2(valor);
   if (valor <= 0) { mostrarAlert('alert-pdv', 'Informe o valor do pagamento.', 'error'); return false; }
   if (valor > restante) {

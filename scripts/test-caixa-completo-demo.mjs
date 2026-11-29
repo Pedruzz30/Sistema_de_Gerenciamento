@@ -192,8 +192,15 @@ try {
   await esperarTexto('#pdv-total', 'R$ 14,50');
   await pagina.keyboard.press('F10');
   await pagina.waitForFunction(() => document.activeElement && document.activeElement.id === 'pdv-pag-recebido');
-  await pagina.keyboard.type('20');
+  // Enter in a payment-method button activates only the focused control.
+  await pagina.locator('[data-forma-pdv="PIX"]').focus();
+  await pagina.keyboard.press('Enter');
+  assert.equal(await pagina.locator('[data-forma-pdv="PIX"]').getAttribute('aria-pressed'),'true');
+  await esperarTexto('#pdv-total','R$ 14,50');
+  await pagina.keyboard.press('F5');
+  await pagina.locator('#pdv-pag-notas button', {hasText:'R$ 20'}).click();
   await esperarTexto('.pdv-troco', 'R$ 5,50');
+  assert.equal(await pagina.locator('#pdv-pag-recebido').inputValue(),'20.00');
   await pagina.keyboard.press('Enter');
   await esperarTexto('#alert-pdv', 'Venda de R$ 14,50 registrada');
   assert.equal(await pagina.locator('#modal-pdv.open').count(), 1, 'O PDV continua aberto para o próximo cliente');
