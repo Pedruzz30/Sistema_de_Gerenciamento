@@ -13,7 +13,10 @@ npm run dev
 O build copia o frontend Java original para `dist-preview/`, aplica **adaptações somente na cópia** e injeta `preview-source/js/preview-mock.js`. Não altera o login canônico do Spring Boot. O Netlify usa `netlify.toml`, publica `dist-preview` e executa `npm run build:preview`.
 
 - [Abrir demonstração](https://spacestocklab.netlify.app/dashboard.html)
-- [Comandas fictícias](https://spacestocklab.netlify.app/comandas-demo.html)
+- [Comandas completas (simulação)](https://spacestocklab.netlify.app/caixa-completo/comandas.html)
+- [Simulador simplificado legado](https://spacestocklab.netlify.app/comandas-legado.html)
+
+O menu Comandas e os endereços antigos `/comandas.html` e `/comandas-demo.html` abrem a tela completa, que compartilha dados fictícios com o PDV completo. Os simuladores simplificados continuam isolados, sem migração automática de dados locais.
 
 Na demo, a navegação pode começar sem login (identidade fictícia), inclusive em navegadores que não permitem persistir `localStorage`. O banner deve mostrar **DEMONSTRAÇÃO**. Estoque, PDV, comandas, dashboard e dados de empresas grandes são simulados e podem ter diferentes níveis de cobertura; nenhuma operação está ligada a pagamento, cliente ou banco real.
 

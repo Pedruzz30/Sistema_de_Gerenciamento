@@ -21,7 +21,7 @@ await writeFile(sharedPath,canonicalShared.replace(
 ));
 await cp(resolve('preview-source/js/preview-notes.js'),join(out,'js/preview-notes.js'));
 await cp(resolve('preview-source/js/preview-pdv.js'),join(out,'js/preview-pdv.js'));
-await cp(resolve('preview-source/comandas-demo.html'),join(out,'comandas-demo.html'));
+await cp(resolve('preview-source/comandas-demo.html'),join(out,'comandas-legado.html'));
 await cp(resolve('preview-source/js/comandas-demo-model.js'),join(out,'js/comandas-demo-model.js'));
 await cp(resolve('preview-source/js/comandas-demo.js'),join(out,'js/comandas-demo.js'));
 await cp(resolve('preview-source/css/comandas-demo.css'),join(out,'css/comandas-demo.css'));
@@ -49,18 +49,20 @@ await writeFile(join(out,'css/stockos-design.bundle.css'),designBundle);
 // Preview-only mock modules remain in preview-source/js/.
 
 // SaaS, PDV legacy and miscellaneous HTML are not part of the public demo.
-const allowed = new Set(['login.html','dashboard.html','estoque.html','fornecedores.html','notas.html','caixas.html','cotacoes.html','funcionarios.html','logs.html','cardapio.html','comandas-demo.html']);
+const allowed = new Set(['login.html','dashboard.html','estoque.html','fornecedores.html','notas.html','caixas.html','cotacoes.html','funcionarios.html','logs.html','cardapio.html','comandas-legado.html']);
 const { readdir } = await import('node:fs/promises');
 for (const entry of await readdir(out)) {
   if (entry.endsWith('.html') && !allowed.has(entry)) await rm(join(out,entry),{force:true});
 }
-// O menu do sistema tem "Comandas" (/comandas.html), que precisa do servidor Java.
-// Na demonstração, esse endereço leva às comandas demonstrativas, em vez de "não encontrada".
-await writeFile(join(out,'comandas.html'),
-  '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
-  '<meta http-equiv="refresh" content="0;url=/comandas-demo.html"><title>StockOS · Comandas (demonstração)</title></head>' +
-  '<body><p>As comandas desta demonstração ficam em <a href="/comandas-demo.html">Comandas demonstrativas</a>.</p>' +
-  '<script>location.replace("/comandas-demo.html")</script></body></html>\n');
+// O menu e os links antigos abrem a tela canônica, com o mesmo simulador do caixa completo.
+const comandasDestino = '/caixa-completo/comandas.html';
+for (const alias of ['comandas.html','comandas-demo.html']) {
+  await writeFile(join(out,alias),
+    '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<meta http-equiv="refresh" content="0;url='+comandasDestino+'"><title>StockOS · Comandas (demonstração)</title></head>' +
+    '<body><p><a href="'+comandasDestino+'">Abrir comandas completas</a></p>' +
+    '<script>location.replace("'+comandasDestino+'")</script></body></html>\n');
+}
 const pages = ['login.html','dashboard.html','estoque.html','fornecedores.html','notas.html','caixas.html','cotacoes.html','funcionarios.html','logs.html','cardapio.html'];
 // Only initialize browser-only mock extensions on pages that use them.
 const previewScriptsFor = page => [
@@ -82,14 +84,6 @@ for (const page of pages) {
   const scripts = previewScriptsFor(page)
     .map(name=>'<script src="/js/'+name+'.js"></script>').join('\n');
   html=html.replace('</head>', '<script>window.STOCKOS_PREVIEW = true;</script>\n'+scripts+'\n</head>');
-  if (page === 'dashboard.html' || page === 'caixas.html') {
-    // A shortcut exists only in the published static demo, never in the Java app.
-    const shortcut = '<div class="comandas-demo-entry" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:12px 0 18px;padding:13px;border:1px solid var(--rule,#53667a);border-radius:12px;background:var(--paper-raised,#172638)">' +
-      '<span style="font-size:13px;color:var(--ink,#f4f7fa)"><strong>Comandas demonstrativas</strong> · Registre consumos sem movimentar valores reais.</span>' +
-      '<a href="/comandas-demo.html" style="min-height:44px;display:inline-flex;align-items:center;padding:10px 15px;border-radius:9px;background:var(--accent,#dca062);color:#211607;text-decoration:none;font-weight:750;font-size:13px">Experimentar comandas</a></div>';
-    if (!html.includes('<div class="main-body content">')) throw new Error('Missing main content section on '+page);
-    html=html.replace('<div class="main-body content">','<div class="main-body content">'+shortcut);
-  }
   if(page==='login.html'){
     const marker='<!-- STOCKOS_PREVIEW_ENTRY -->';
     if(!html.includes(marker))throw Error('Login: ponto de inserção da demonstração ausente.');
@@ -145,8 +139,9 @@ await writeFile(join(out,'_redirects'), [
   '/funcionarios /funcionarios.html 200',
   '/logs /logs.html 200',
   '/cardapio /cardapio.html 200',
-  '/comandas-demo /comandas-demo.html 200',
-  '/comandas /comandas-demo.html 200',
+  '/comandas-demo /caixa-completo/comandas.html 302',
+  '/comandas /caixa-completo/comandas.html 302',
+  '/comandas-legado /comandas-legado.html 200',
   '/caixa-completo /caixa-completo/caixas.html 200'
 ].join('\n')+'\n');
 await writeFile(join(out,'index.html'), '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="0;url=/dashboard.html"><title>StockOS · Demo</title></head><body><a href="/dashboard.html">Abrir StockOS Demo</a></body></html>\n');

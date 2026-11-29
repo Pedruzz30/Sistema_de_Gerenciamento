@@ -16,7 +16,7 @@ if (!Number.isInteger(port) || port < 0 || port > 65535) {
 }
 
 const aliases = new Set(['login','dashboard','estoque','caixas','fornecedores',
-  'notas','cotacoes','funcionarios','logs','cardapio']);
+  'notas','cotacoes','funcionarios','logs','cardapio','comandas','comandas-demo','comandas-legado']);
 const mime = {
   '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8',
   '.css':'text/css; charset=utf-8', '.json':'application/json; charset=utf-8',
@@ -106,6 +106,7 @@ if (onlyWatch) {
       res.writeHead(403); res.end('Caminho proibido'); return;
     }
     if (aliases.has(path.slice(1))) path += '.html';
+    if (path === '/caixa-completo' || path === '/caixa-completo/') path = '/caixa-completo/index.html';
     const full = resolve(root, '.' + path);
     if (full === root || !full.startsWith(root + sep)) {
       res.writeHead(403); res.end('Caminho proibido'); return;
