@@ -135,7 +135,7 @@ assert.match(dashboard,/painel\.scrollIntoView\(/);
 assert.match(dashboard,/painel\.focus\(\{ preventScroll: true \}\)/);
 console.log('PASS shared management visual tokens and reachable device configuration.');
 
-const comandasSource = await readFile(new URL('js/comandas.js', root), 'utf8');
+const comandasSource = (await readFile(new URL('js/comandas.js', root), 'utf8')).replaceAll('\r\n', '\n');
 const caixasSource = await readFile(new URL('js/caixas.js', root), 'utf8');
 new vm.Script(comandasSource);
 new vm.Script(caixasSource);
