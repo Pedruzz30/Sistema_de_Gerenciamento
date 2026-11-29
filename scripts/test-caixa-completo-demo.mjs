@@ -44,6 +44,13 @@ try {
   await pagina.locator('.comanda-cartao', {hasText:'Comanda 7'}).click();
   await esperarTexto('#comandas-detalhe-titulo','Comanda 7');
   assert.equal(await pagina.locator('#btn-cobrar-comanda').isEnabled(),true);
+  await pagina.locator('#btn-cobrar-comanda').scrollIntoViewIfNeeded();
+  assert.ok(await pagina.evaluate(() => {
+    const el = document.querySelector('#btn-cobrar-comanda');
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width/2, r.top + r.height/2);
+    return r.top >= 0 && r.bottom <= innerHeight && (hit === el || el.contains(hit));
+  }), 'Cobrança no celular deve estar visível e sem sobreposição');
   await pagina.setViewportSize({width:1366,height:768});
   await pagina.goto(`${BASE}/comandas-demo.html`, { waitUntil: 'domcontentloaded' });
   await pagina.waitForURL('**/caixa-completo/comandas.html', { waitUntil: 'domcontentloaded' });
