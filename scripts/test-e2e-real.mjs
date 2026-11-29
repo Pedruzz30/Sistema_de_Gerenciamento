@@ -1815,6 +1815,55 @@ try {
   }
   await dono.setViewportSize({width:1366,height:650});
 
+  await passo(dono, 'PDV: recuperar pagamento com resposta perdida apos recarga', async () => {
+    await dono.goto(`${BASE}/caixas.html`);
+    await botoesLigados(dono);
+    await cardDoCaixa(dono, 3).locator('button:has-text("PDV")').click();
+    await dono.waitForSelector('#modal-pdv.open');
+    await dono.waitForFunction(() => document.activeElement?.id === 'pdv-leitura');
+    await bipar(dono, 'c91');
+    await esperarTexto(dono, '#pdv-comanda-label', 'Comanda 91');
+    await bipar(dono, EAN_LATA);
+    await esperarTexto(dono, '#pdv-total', 'R$ 4,50');
+    await dono.keyboard.press('F10');
+    await dono.waitForSelector('#pdv-pagamento:not([hidden])');
+    await dono.keyboard.press('F6');
+    await dono.waitForSelector('[data-forma-pdv="PIX"].pdv-forma--ativa');
+    let vendaId, status;
+    const rota = '**/api/vendas/*/finalizar';
+    const perderResposta = async route => {
+      vendaId = Number(new URL(route.request().url()).pathname.split('/')[3]);
+      const resposta = await route.fetch();
+      status = resposta.status();
+      await route.abort('failed');
+    };
+    await dono.route(rota, perderResposta);
+    try {
+      await dono.keyboard.press('Enter');
+      await esperarTexto(dono, '#alert-pdv', 'A resposta da venda não foi confirmada');
+      assert.equal(status,200,'A venda precisa estar registrada no servidor antes da perda da resposta');
+      assert.ok(vendaId > 0);
+    } finally {
+      await dono.unroute(rota, perderResposta);
+    }
+    const { corpo: registrada } = await api(dono, '/api/vendas/'+vendaId);
+    assert.equal(registrada.status,'FINALIZADA');
+    await dono.reload();
+    await botoesLigados(dono);
+    await cardDoCaixa(dono, 3).locator('button:has-text("PDV")').click();
+    await dono.waitForSelector('#modal-pdv.open');
+    await dono.waitForSelector('#pdv-recuperar-operacao:not([hidden])');
+    await esperarTexto(dono,'#alert-pdv','pagamento sem confirmação');
+    await dono.click('#btn-pdv-recuperar-operacao');
+    await esperarTexto(dono,'#alert-pdv','Registro financeiro anterior confirmado');
+    await esperarTexto(dono,'#pdv-total','R$ 0,00');
+    assert.equal(await dono.locator('#pdv-recuperar-operacao').isVisible(),false);
+    const { corpo: depois } = await api(dono, '/api/vendas/'+vendaId);
+    assert.equal(depois.status,'FINALIZADA');
+    const { corpo: comandas } = await api(dono, '/api/comandas');
+    assert.ok(!comandas.some(c=>Number(c.numero)===91),'Cartao pago nao volta a abrir na recuperacao');
+  });
+
   await passo(dono, 'Sair encerra a sessao', async () => {
     await dono.goto(`${BASE}/estoque.html`);
     // Sair troca de página: chamar depois de responder evita disputar com a navegação.
