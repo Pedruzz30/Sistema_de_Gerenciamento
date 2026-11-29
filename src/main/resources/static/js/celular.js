@@ -14,6 +14,8 @@ let comanda = null;
 let pedido = [];
 let leitor = null;
 let avisoTimer = null;
+let tentativaPedido = null;
+let enviandoPedido = false;
 
 const moeda = valor => Number(valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const escapeHtml = texto => String(texto ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -109,14 +111,18 @@ async function iniciar() {
   teclas = rapidas;
   mostrarTela('comandas');
   await carregarComandas();
+  restaurarPedidoPendente();
 }
 
 async function sair() {
-  if (pedido.length && !confirm('O pedido ainda não foi lançado. Sair mesmo assim?')) return;
+  if (enviandoPedido) return;
+  if (tentativaPedido && !confirm('Existe um pedido sem confirmação. Ele ficará guardado para este operador. Sair mesmo assim?')) return;
+  if (!tentativaPedido && pedido.length && !confirm('O pedido ainda não foi lançado. Sair mesmo assim?')) return;
   try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch (e) { /* sai mesmo assim */ }
   atendente = null;
   comanda = null;
   pedido = [];
+  tentativaPedido = null;
   aviso('');
   mostrarTela('entrar');
   carregarOperadores();
@@ -157,6 +163,7 @@ function numeroDoCartao(codigo) {
 
 // Abre ou consulta a comanda identificada pelo número informado.
 async function abrirComanda(numero) {
+  if (tentativaPedido || enviandoPedido) { aviso('Confira o pedido pendente antes de abrir outra comanda.', 'erro'); return; }
   if (!numero) {
     aviso('Digite o número da comanda, de 1 a 9999.', 'erro');
     return;
@@ -181,6 +188,7 @@ async function abrirComanda(numero) {
 }
 
 function voltarComandas() {
+  if (tentativaPedido || enviandoPedido) { aviso('Confira o pedido pendente antes de voltar.', 'erro'); return; }
   if (pedido.length && !confirm('O pedido ainda não foi lançado. Voltar mesmo assim?')) return;
   pedido = [];
   comanda = null;
@@ -217,6 +225,7 @@ function renderResultados() {
 }
 
 function adicionar(variacaoId) {
+  if (tentativaPedido || enviandoPedido) return;
   const variacao = cardapio.find(v => Number(v.variacaoId) === Number(variacaoId))
     || teclas.find(v => Number(v.variacaoId) === Number(variacaoId));
   if (!variacao) return;
@@ -228,6 +237,7 @@ function adicionar(variacaoId) {
 }
 
 function mudarQuantidade(variacaoId, delta) {
+  if (tentativaPedido || enviandoPedido) return;
   const item = pedido.find(p => p.variacaoId === Number(variacaoId));
   if (!item) return;
   item.quantidade += delta;
@@ -242,30 +252,102 @@ function renderPedido() {
     : '<li class="pedido-vazio">Toque nos produtos para montar o pedido.</li>';
   const quantos = pedido.reduce((s, p) => s + p.quantidade, 0);
   const valor = pedido.reduce((s, p) => s + p.preco * p.quantidade, 0);
-  $('btn-lancar').disabled = quantos === 0;
-  $('btn-lancar').textContent = quantos ? `Lançar ${quantos} ${quantos === 1 ? 'item' : 'itens'} · ${moeda(valor)}` : 'Lançar na comanda';
+  const bloqueado = !!tentativaPedido || enviandoPedido;
+  for (const id of ['cliente-comanda','busca','btn-voltar']) $(id).disabled = bloqueado;
+  for (const id of ['teclas','resultados','pedido']) $(id).inert = bloqueado;
+  $('btn-lancar').disabled = enviandoPedido || (!tentativaPedido && quantos === 0);
+  $('btn-lancar').textContent = enviandoPedido ? 'Confirmando…' : tentativaPedido ? 'Reenviar mesmo pedido' :
+    quantos ? `Lançar ${quantos} ${quantos === 1 ? 'item' : 'itens'} · ${moeda(valor)}` : 'Lançar na comanda';
+  $('pedido-pendente').hidden = !tentativaPedido;
 }
 
-// Envia os itens escolhidos pelo atendente para a comanda atual.
-async function lancar() {
-  if (!pedido.length || !comanda) return;
-  const botao = $('btn-lancar');
-  if (botao.disabled) return;
-  botao.disabled = true;
-  const quantos = pedido.reduce((s, p) => s + p.quantidade, 0);
+// Guarda o corpo imutável para reenvio explícito. Não contém PIN nem senha.
+function chavePedidoPendente() { return 'stockos.mobile.pedido.v1.' + atendente.ru; }
+function lerPedidoPendente() {
+  const raw=window.localStorage.getItem(chavePedidoPendente());
+  if(!raw)return null;
+  const t=JSON.parse(raw);
+  if(!t||t.ru!==atendente.ru||!Number.isSafeInteger(t.numero)||t.numero<1||t.numero>9999
+      ||typeof t.chave!=='string'||!t.chave||t.chave.length>120||typeof t.corpo!=='string'
+      ||!Number.isSafeInteger(t.quantos)||t.quantos<=0)throw Error('Registro local de pedido inválido.');
+  const corpo=JSON.parse(t.corpo);
+  if(!Array.isArray(corpo.itens)||!corpo.itens.length||!Number.isSafeInteger(corpo.vendaEsperada)||corpo.vendaEsperada<0)throw Error('Pedido local inválido.');
+  return t;
+}
+function restaurarPedidoPendente() {
   try {
-    comanda = await api(`/api/comandas/${comanda.numero}/lancar`, {
-      method: 'POST',
-      // O nome vai junto do pedido; em branco, fica o que já estava anotado.
-      body: JSON.stringify({ itens: pedido.map(p => ({ variacaoId: p.variacaoId, quantidade: p.quantidade })), cliente: $('cliente-comanda').value.trim(), vendaEsperada: comanda.nova ? 0 : comanda.vendaId })
+    const t=lerPedidoPendente();
+    if(!t)return false;
+    tentativaPedido=t;
+    const corpo=JSON.parse(t.corpo);
+    comanda={numero:t.numero,vendaId:corpo.vendaEsperada,cliente:corpo.cliente,total:0,itens:0,linhas:[]};
+    pedido=corpo.itens.map(i=>{
+      const v=cardapio.find(p=>Number(p.variacaoId)===Number(i.variacaoId));
+      return {...i,nome:v?.itemNome||'Produto '+i.variacaoId,variacao:v?.variacaoNome||'',preco:Number(v?.precoVenda||0)};
     });
-    pedido = [];
-    $('busca').value = '';
+    mostrarTela('comanda');
     renderComanda();
-    aviso(`${quantos} ${quantos === 1 ? 'item lançado' : 'itens lançados'} na comanda ${comanda.numero}.`, 'ok');
+    aviso('Pedido anterior sem confirmação. Reenvie o mesmo pedido para conferir ou concluir o lançamento.', 'erro');
+    return true;
   } catch (erro) {
-    if (erro.status !== 401) aviso(erro.message, 'erro');
+    aviso('Não foi possível recuperar o pedido local. Confira a conta com o caixa antes de lançar novamente.', 'erro');
+    return false;
+  }
+}
+
+async function lancar() {
+  if (enviandoPedido || !atendente || (!tentativaPedido && (!pedido.length || !comanda))) return;
+  enviandoPedido=true;
+  renderPedido();
+  const repeticao=!!tentativaPedido;
+  try {
+    if (!tentativaPedido) {
+      if(lerPedidoPendente()) {
+        restaurarPedidoPendente();
+        return;
+      }
+      const chave='mobile-'+(window.crypto?.randomUUID?.() || Array.from(window.crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,'0')).join(''));
+      const corpo=JSON.stringify({itens:pedido.map(p=>({variacaoId:p.variacaoId,quantidade:p.quantidade})),
+        cliente:$('cliente-comanda').value.trim(),vendaEsperada:comanda.nova?0:comanda.vendaId});
+      const t={ru:atendente.ru,numero:comanda.numero,chave,corpo,quantos:pedido.reduce((s,p)=>s+p.quantidade,0)};
+      window.localStorage.setItem(chavePedidoPendente(),JSON.stringify(t));
+      tentativaPedido=t;
+    }
+    const t=tentativaPedido;
+    const recibo=await api('/api/comandas/'+t.numero+'/lancar',{
+      method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':t.chave},body:t.corpo
+    });
+    if(Number(recibo?.numero)!==t.numero||!Number.isSafeInteger(Number(recibo?.vendaId))||Number(recibo.vendaId)<=0)throw Error('Recibo de pedido inválido.');
+    // O recibo é da venda original; o cartão pode já ter sido pago ou reutilizado.
+    let atual=null;
+    try { atual=await api('/api/comandas/'+t.numero); }
+    catch(erro){if(erro.codigo!=='COMANDA_NAO_ENCONTRADA')throw erro;}
+    if(lerPedidoPendente()?.chave===t.chave)window.localStorage.removeItem(chavePedidoPendente());
+    tentativaPedido=null;
+    pedido=[];
+    $('busca').value='';
+    if(atual && Number(atual.vendaId)===Number(recibo.vendaId)){
+      comanda=atual;
+      renderComanda();
+      aviso(`${t.quantos} ${t.quantos===1?'item lançado':'itens lançados'} na comanda ${t.numero}.`,'ok');
+    }else{
+      comanda=null;
+      mostrarTela('comandas');
+      await carregarComandas();
+      aviso('Pedido anterior confirmado. O cartão original já foi encerrado ou reutilizado.','ok');
+    }
+  } catch(erro) {
+    // Uma recusa inicial e definitiva permite corrigir o pedido. Resposta incerta
+    // ou recusa de uma repetição não prova que a tentativa anterior falhou.
+    if(tentativaPedido && !repeticao && erro.status>=400 && erro.status<500 && ![401,408,409,425,429].includes(erro.status)){
+      if(lerPedidoPendente()?.chave===tentativaPedido.chave)window.localStorage.removeItem(chavePedidoPendente());
+      tentativaPedido=null;
+    }
+    if(erro.status!==401)aviso(tentativaPedido
+      ?'Resultado não confirmado. Reenvie o mesmo pedido, sem lançar novamente os produtos. '+erro.message
+      :erro.message,'erro');
   } finally {
+    enviandoPedido=false;
     renderPedido();
   }
 }
