@@ -8,6 +8,13 @@ let detalheConfirmado = null;
 let detalheVersao = 0;
 let atualizador = null;
 let busca = '';
+let filtro = 'all';
+let ordem = 'numero';
+let modo = 'cards';
+let pagina = 1;
+const TAMANHO_PAGINA = 24;
+let listaVersao = 0;
+let detalheAtual = null;
 let nomeEditado = false; // quem está digitando o nome não perde o texto na atualização automática
 
 // Apoio próprio: esta tela não carrega o caixas.js, onde ficam os do caixa.
@@ -30,8 +37,18 @@ const semAcento = texto => String(texto || '').normalize('NFD').replace(/[\u0300
 const moeda = valor => Number(valor || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const quantidade = q => String(Number(q)).replace('.', ',');
 
+function minutosAberta(abertaEm, agora = Date.now()) {
+  const ms = agora - new Date(abertaEm).getTime();
+  return Number.isFinite(ms) ? Math.max(0, Math.floor(ms / 60000)) : null;
+}
+function formatarMinutos(minutos) {
+  if (minutos === null) return '—';
+  if (minutos < 60) return `${minutos} min`;
+  return `${Math.floor(minutos / 60)} h ${String(minutos % 60).padStart(2, '0')} min`;
+}
 function tempoAberta(abertaEm) {
-  const minutos = Math.max(0, Math.round((Date.now() - new Date(abertaEm).getTime()) / 60000));
+  const minutos = minutosAberta(abertaEm);
+  if (minutos === null) return 'tempo indisponível';
   if (minutos < 1) return 'agora há pouco';
   if (minutos < 60) return `há ${minutos} min`;
   return `há ${Math.floor(minutos / 60)} h ${String(minutos % 60).padStart(2, '0')} min`;
@@ -43,11 +60,23 @@ async function stockOSMount_comandas() {
   if (!atualizador) atualizador = setInterval(() => { if (!document.hidden) carregarComandas(); }, 10000);
 }
 
+function estadoLista(estado, mensagem) {
+  const el = document.getElementById('comandas-live');
+  if (el) el.dataset.state = estado;
+  const texto = document.getElementById('comandas-live-text');
+  if (texto && texto.textContent !== mensagem) texto.textContent = mensagem;
+}
+
 async function carregarComandas() {
+  const versao = ++listaVersao;
   try {
     const resp = await fetch('/api/comandas');
     if (!resp.ok) throw new Error(await lerErro(resp, 'Não foi possível carregar as comandas.'));
-    comandas = (await resp.json()).sort((a, b) => a.numero - b.numero);
+    const dados = await resp.json();
+    if (versao !== listaVersao) return;
+    if (!Array.isArray(dados)) throw new Error('Resposta de comandas inválida.');
+    comandas = dados.sort((a, b) => a.numero - b.numero);
+    estadoLista('ready', 'Atualização automática · 10 s');
     limparAlert('alert-comandas');
     renderResumo();
     renderGrade();
@@ -57,9 +86,12 @@ async function carregarComandas() {
     } else if (selecionada) {
       await carregarDetalhe(selecionada);
     }
+    if (versao !== listaVersao) return;
     document.getElementById('comandas-atualizado').textContent =
       'Atualizado às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   } catch (error) {
+    if (versao !== listaVersao) return;
+    estadoLista('error', 'Atualização falhou · tente Atualizar');
     mostrarAlert('alert-comandas', error.message, 'error');
   }
 }
@@ -89,32 +121,75 @@ function renderResumo() {
       <div class="page-summary-value">${escapeHtml(String(card.value))}</div>
       <div class="page-summary-sub">${escapeHtml(card.sub)}</div>
     </div>`).join('');
+  const comConsumo = comandas.filter(c => Number(c.itens) > 0);
+  const tempos = comandas.map(c => minutosAberta(c.abertaEm)).filter(v => v !== null);
+  document.getElementById('comandas-ticket-medio').textContent = comConsumo.length ? moeda(total / comConsumo.length) : '—';
+  document.getElementById('comandas-tempo-medio').textContent = tempos.length ? formatarMinutos(Math.round(tempos.reduce((s,v)=>s+v,0)/tempos.length)) : '—';
+  document.getElementById('comandas-maior-consumo').textContent = comandas.length ? moeda(comandas.reduce((max,c)=>Math.max(max,Number(c.total || 0)),0)) : '—';
+}
+
+function atendeFiltro(c, tipo, agora) {
+  if (tipo === 'consumo') return Number(c.itens) > 0;
+  if (tipo === 'vazias') return Number(c.itens) === 0;
+  if (tipo === 'antigas') return (minutosAberta(c.abertaEm, agora) ?? -1) >= 60;
+  if (tipo === 'sem-nome') return !String(c.cliente || '').trim();
+  return true;
+}
+
+function atendeBusca(c, termo) {
+  if (!termo) return true;
+  const numero = /^(?:c(?:omanda)?\s*#?\s*|#\s*)?(\d+)$/.exec(termo);
+  if (numero) return String(c.numero).startsWith(String(Number(numero[1])));
+  return termo.split(/\s+/).every(p => semAcento(c.cliente).includes(p) || (/^\d+$/.test(p) && String(c.numero) === String(Number(p))));
+}
+function compararComandas(a,b) {
+  const numero = a.numero - b.numero;
+  if (ordem === 'antiga' || ordem === 'recente') {
+    const ta = new Date(a.abertaEm).getTime(), tb = new Date(b.abertaEm).getTime();
+    if (!Number.isFinite(ta)) return Number.isFinite(tb) ? 1 : numero;
+    if (!Number.isFinite(tb)) return -1;
+    return (ordem === 'antiga' ? ta-tb : tb-ta) || numero;
+  }
+  if (ordem === 'maior') return Number(b.total || 0)-Number(a.total || 0) || numero;
+  if (ordem === 'menor') return Number(a.total || 0)-Number(b.total || 0) || numero;
+  if (ordem === 'cliente') return (!a.cliente - !b.cliente) || String(a.cliente || '').localeCompare(String(b.cliente || ''),'pt-BR',{sensitivity:'base'}) || numero;
+  return numero;
 }
 
 function renderGrade() {
   const contagem = document.getElementById('comandas-contagem');
   const grade = document.getElementById('comandas-grade');
   const focoAnterior = grade.contains(document.activeElement) ? document.activeElement.dataset.comanda : null;
-  contagem.textContent = `${comandas.length} aberta${comandas.length === 1 ? '' : 's'}`;
-  if (!comandas.length) {
-    grade.innerHTML = '<div class="empty">Nenhuma comanda aberta. Para abrir uma, use "+ Nova comanda", bipe o cartão no caixa ou digite o número no celular do atendente.</div>';
-    return;
+  const agora = Date.now();
+  for (const el of document.querySelectorAll('[data-comandas-count]')) {
+    el.textContent = comandas.filter(c => atendeFiltro(c, el.dataset.comandasCount, agora)).length;
   }
   const termo = semAcento(busca.trim());
-  const visiveis = !termo ? comandas : comandas.filter(c => /^\d+$/.test(termo)
-    ? String(c.numero).startsWith(termo)
-    : semAcento(c.cliente).includes(termo));
-  if (termo && document.querySelector('.app.stockos-shell-v2')) contagem.textContent = `${visiveis.length} de ${comandas.length}`;
+  const resultados = comandas.filter(c => atendeFiltro(c, filtro, agora) && atendeBusca(c, termo)).sort(compararComandas);
+  const totalPaginas = Math.max(1, Math.ceil(resultados.length / TAMANHO_PAGINA));
+  pagina = Math.min(Math.max(pagina,1),totalPaginas);
+  const inicio = (pagina-1)*TAMANHO_PAGINA;
+  const visiveis = resultados.slice(inicio,inicio+TAMANHO_PAGINA);
+  grade.dataset.view = modo;
+  contagem.textContent = termo || filtro !== 'all' ? `${resultados.length} de ${comandas.length}` : `${comandas.length} aberta${comandas.length === 1 ? '' : 's'}`;
+  document.getElementById('comandas-filtrados').textContent = resultados.length
+    ? `Exibindo ${inicio+1}–${inicio+visiveis.length} de ${resultados.length} comandas` : 'Nenhuma comanda neste resultado';
+  document.getElementById('comandas-limpar').hidden = !termo && filtro === 'all' && ordem === 'numero';
+  document.getElementById('comandas-pagination').hidden = totalPaginas === 1;
+  document.getElementById('comandas-pagina').textContent = `Página ${pagina} de ${totalPaginas}`;
+  document.getElementById('comandas-anterior').disabled = pagina === 1;
+  document.getElementById('comandas-proxima').disabled = pagina === totalPaginas;
   if (!visiveis.length) {
-    grade.innerHTML = `<div class="empty">Nenhuma comanda aberta com "${escapeHtml(busca.trim())}".</div>`;
+    grade.innerHTML = comandas.length ? '<div class="empty">Nenhuma comanda corresponde aos filtros. Limpe os filtros para ver as demais.</div>'
+      : '<div class="empty">Nenhuma comanda aberta. Use "+ Nova comanda" para iniciar um atendimento.</div>';
     return;
   }
   grade.innerHTML = visiveis.map(c => `
     <button type="button" class="comanda-cartao${c.numero === selecionada ? ' comanda-cartao--ativa' : ''}" data-comanda="${c.numero}" aria-pressed="${c.numero === selecionada}">
-      <span class="comanda-cartao__top"><span class="comanda-cartao__numero">Comanda ${c.numero}</span><span class="comanda-cartao__status">Aberta</span></span>
+      <span class="comanda-cartao__top"><span class="comanda-cartao__numero">Comanda ${c.numero}</span><span class="comanda-cartao__status" data-kind="${Number(c.itens) === 0 ? 'empty' : 'active'}">${Number(c.itens) === 0 ? 'Vazia' : 'Aberta'}</span></span>
       <span class="comanda-cartao__cliente">${c.cliente ? escapeHtml(c.cliente) : 'Sem nome'}</span>
       <span class="comanda-cartao__balance"><span>Consumo</span><strong class="comanda-cartao__total">${moeda(c.total)}</strong></span>
-      <span class="comanda-cartao__info"><span>${quantidade(c.itens)} ${Number(c.itens) === 1 ? 'item' : 'itens'}</span><span>${tempoAberta(c.abertaEm)}</span><span class="comanda-cartao__arrow" aria-hidden="true">→</span></span>
+      <span class="comanda-cartao__info"><span>${quantidade(c.itens)} ${Number(c.itens) === 1 ? 'item' : 'itens'}</span><span class="comanda-cartao__age" data-old="${(minutosAberta(c.abertaEm, agora) ?? -1) >= 60}">${tempoAberta(c.abertaEm)}</span><span class="comanda-cartao__arrow" aria-hidden="true">→</span></span>
     </button>`).join('');
   if (focoAnterior) [...grade.querySelectorAll('[data-comanda]')].find(card => card.dataset.comanda === focoAnterior)?.focus({ preventScroll: true });
 }
@@ -142,12 +217,16 @@ async function carregarDetalhe(numero) {
 }
 
 function mostrarDetalhe(detalhe) {
+  detalheAtual = detalhe;
   detalheConfirmado = detalhe ? Number(detalhe.numero) : null;
   document.getElementById('btn-cobrar-comanda').disabled = !detalhe || detalheConfirmado !== selecionada;
   document.getElementById('comandas-detalhe-vazio').hidden = !!detalhe;
   document.getElementById('comandas-detalhe-conteudo').hidden = !detalhe;
   if (!detalhe) return;
   document.getElementById('comandas-detalhe-titulo').textContent = `Comanda ${detalhe.numero}`;
+  const status = document.querySelector('#comandas-detalhe-conteudo .comanda-cartao__status');
+  status.dataset.kind = Number(detalhe.itens) === 0 ? 'empty' : 'active';
+  status.textContent = Number(detalhe.itens) === 0 ? 'Vazia' : 'Aberta';
   document.getElementById('comandas-detalhe-cliente').textContent = detalhe.cliente || '';
   const campoNome = document.getElementById('comandas-nome-input');
   if (!nomeEditado && document.activeElement !== campoNome) campoNome.value = detalhe.cliente || '';
@@ -179,6 +258,7 @@ async function salvarNomeComanda() {
   const numero = selecionada;
   const cliente = document.getElementById('comandas-nome-input').value.trim();
   const botao = document.getElementById('btn-salvar-nome');
+  if (botao.disabled) return;
   botao.disabled = true;
   try {
     const resp = await fetch(`/api/comandas/${numero}/cliente`, {
@@ -187,7 +267,7 @@ async function salvarNomeComanda() {
       body: JSON.stringify({ cliente })
     });
     if (!resp.ok) throw new Error(await lerErro(resp, 'Não foi possível salvar o nome.'));
-    nomeEditado = false;
+    if (selecionada === numero) nomeEditado = false;
     await carregarComandas();
     mostrarAlert('alert-comandas', cliente ? `Comanda ${numero}: nome "${cliente}" anotado.` : `Comanda ${numero} ficou sem nome.`, 'success');
   } catch (error) {
@@ -246,6 +326,7 @@ async function criarComanda() {
   }
   const cliente = document.getElementById('nova-comanda-cliente').value.trim();
   const botao = document.getElementById('btn-criar-comanda');
+  if (botao.disabled) return;
   botao.disabled = true;
   try {
     // Abre aqui mesmo (com o nome); com caixa aberto, o PDV retoma a comanda já aberta.
@@ -284,7 +365,7 @@ function cobrarComanda() {
 
 document.addEventListener('input', event => {
   if (!event.target) return;
-  if (event.target.id === 'comandas-busca') { busca = event.target.value; renderGrade(); }
+  if (event.target.id === 'comandas-busca') { busca = event.target.value; pagina = 1; renderGrade(); }
   if (event.target.id === 'comandas-nome-input') nomeEditado = true;
 });
 
@@ -292,7 +373,42 @@ document.addEventListener('submit', event => {
   if (event.target && event.target.id === 'comandas-nome-form') { event.preventDefault(); salvarNomeComanda(); }
 });
 
-document.addEventListener('click', event => {
+function sincronizarControles() {
+  document.querySelectorAll('[data-comandas-filter]').forEach(b => b.setAttribute('aria-pressed',String(b.dataset.comandasFilter === filtro)));
+  document.querySelectorAll('[data-comandas-view]').forEach(b => b.setAttribute('aria-pressed',String(b.dataset.comandasView === modo)));
+}
+function resumoParaCopiar(d) {
+  return [`Comanda ${d.numero}`, d.cliente ? `Cliente: ${d.cliente}` : 'Sem nome',
+    ...(d.linhas || []).map(l => `${quantidade(l.quantidade)} × ${l.nome}${l.variacao && !VARIACOES_GENERICAS.has(l.variacao.toLowerCase()) ? ' ('+l.variacao+')' : ''} — ${moeda(l.subtotal)}`),
+    `Total do consumo: ${moeda(d.total)}`, 'Conferência não fiscal — não comprova pagamento.'].join('\n');
+}
+document.addEventListener('change', event => {
+  if (event.target.id === 'comandas-ordenacao') { ordem = event.target.value; pagina = 1; renderGrade(); }
+});
+document.addEventListener('click', async event => {
+  const controle = event.target.closest?.('[data-comandas-filter],[data-comandas-view],#comandas-limpar,#comandas-anterior,#comandas-proxima,#comandas-copiar,#comandas-imprimir');
+  if (controle) {
+    if (controle.dataset.comandasFilter) { filtro = controle.dataset.comandasFilter; pagina = 1; }
+    else if (controle.dataset.comandasView) modo = controle.dataset.comandasView;
+    else if (controle.id === 'comandas-limpar') {
+      filtro = 'all'; busca = ''; ordem = 'numero'; pagina = 1;
+      document.getElementById('comandas-busca').value = '';
+      document.getElementById('comandas-ordenacao').value = 'numero';
+    } else if (controle.id === 'comandas-anterior') pagina--;
+    else if (controle.id === 'comandas-proxima') pagina++;
+    else {
+      if (!detalheAtual || detalheConfirmado !== selecionada) return;
+      if (controle.id === 'comandas-imprimir') { window.print(); return; }
+      try {
+        await navigator.clipboard.writeText(resumoParaCopiar(detalheAtual));
+        mostrarAlert('alert-comandas', 'Resumo da comanda copiado.', 'success');
+      } catch {
+        mostrarAlert('alert-comandas', 'Não foi possível copiar neste navegador. Use Imprimir conferência.', 'error');
+      }
+      return;
+    }
+    sincronizarControles(); renderGrade(); return;
+  }
   const cartao = event.target.closest && event.target.closest('[data-comanda]');
   if (cartao && document.getElementById('comandas-grade')?.contains(cartao)) selecionarComanda(Number(cartao.dataset.comanda), true);
 });

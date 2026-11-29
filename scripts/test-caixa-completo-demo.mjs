@@ -35,6 +35,23 @@ try {
   });
   assert.ok(await pagina.evaluate(() => document.querySelector('.main-body.content').clientWidth >= document.querySelector('.main.page').clientWidth * .94));
   assert.ok(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  // Filtros, ordenação e modos operam sobre dados reais do simulador.
+  await pagina.locator('[data-comandas-filter="vazias"]').click();
+  assert.equal(await pagina.locator('.comanda-cartao').count(),0);
+  await pagina.locator('[data-comandas-filter="consumo"]').click();
+  assert.equal(await pagina.locator('.comanda-cartao').count(),2);
+  await pagina.selectOption('#comandas-ordenacao','menor');
+  assert.equal(await pagina.locator('.comanda-cartao').first().getAttribute('data-comanda'),'12');
+  await pagina.fill('#comandas-busca','c007');
+  assert.equal(await pagina.locator('.comanda-cartao').count(),1);
+  assert.equal(await pagina.locator('.comanda-cartao').first().getAttribute('data-comanda'),'7');
+  await pagina.locator('#comandas-limpar').click();
+  assert.equal(await pagina.locator('.comanda-cartao').count(),2);
+  await pagina.locator('[data-comandas-view="list"]').click();
+  assert.equal(await pagina.locator('#comandas-grade').getAttribute('data-view'),'list');
+  await pagina.locator('[data-comandas-view="cards"]').click();
+  await esperarTexto('#comandas-ticket-medio','R$ 31,99');
+  await esperarTexto('#comandas-maior-consumo','R$ 34,00');
   await pagina.setViewportSize({width:390,height:844});
   await pagina.waitForFunction(() => {
     const cards = [...document.querySelectorAll('#comandas-resumo .page-summary-card')];
@@ -128,6 +145,10 @@ try {
   await pagina.click('#btn-salvar-nome');
   await pagina.locator('.comanda-cartao', { hasText: 'Comanda 30' }).filter({ hasText: 'Marina' }).filter({ hasNotText: 'Souza' }).waitFor();
   await pagina.fill('#comandas-busca', '');
+  await pagina.locator('[data-comandas-filter="vazias"]').click();
+  assert.equal(await pagina.locator('.comanda-cartao').count(),1);
+  assert.equal(await pagina.locator('.comanda-cartao').first().getAttribute('data-comanda'),'30');
+  await pagina.locator('#comandas-limpar').click();
 
   // Recomeçar (na faixa do topo) volta aos dados de exemplo.
   // Na tela Comandas, que se atualiza sozinha: uma atualização no meio não pode desfazer o Recomeçar.

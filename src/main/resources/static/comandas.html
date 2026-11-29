@@ -62,7 +62,7 @@
       <div class="alert-modal" id="alert-comandas" role="status" aria-live="polite"></div>
       <div class="comandas-section-heading">
         <div><span class="comandas-kicker">ATENDIMENTO</span><h2>Visão da operação</h2></div>
-        <span class="comandas-live"><span aria-hidden="true"></span>Atualização automática · 10 s</span>
+        <span class="comandas-live" id="comandas-live" data-state="loading" role="status"><span aria-hidden="true"></span><span id="comandas-live-text">Conectando…</span></span>
       </div>
       <div class="page-summary-grid" id="comandas-resumo"></div>
 
@@ -71,8 +71,31 @@
           <div class="table-header">
             <div class="comandas-list-heading"><div><h2 class="table-title">Comandas abertas</h2><p>Selecione uma comanda para conferir o consumo.</p></div><span class="table-count" id="comandas-contagem">—</span></div>
             <div class="comandas-search-wrap"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input class="input comandas-busca" type="search" id="comandas-busca" placeholder="Buscar por número ou nome do cliente" autocomplete="off" aria-label="Buscar comanda pelo número ou pelo nome do cliente"></div>
+            <div class="comandas-filters" role="group" aria-label="Filtrar comandas">
+              <button type="button" data-comandas-filter="all" aria-pressed="true">Todas <span data-comandas-count="all">—</span></button>
+              <button type="button" data-comandas-filter="consumo" aria-pressed="false">Com consumo <span data-comandas-count="consumo">—</span></button>
+              <button type="button" data-comandas-filter="vazias" aria-pressed="false">Vazias <span data-comandas-count="vazias">—</span></button>
+              <button type="button" data-comandas-filter="antigas" aria-pressed="false" title="Abertas há pelo menos uma hora">60 min ou mais <span data-comandas-count="antigas">—</span></button>
+              <button type="button" data-comandas-filter="sem-nome" aria-pressed="false">Sem nome <span data-comandas-count="sem-nome">—</span></button>
+            </div>
+            <div class="comandas-list-tools">
+              <label for="comandas-ordenacao">Ordenar por <select id="comandas-ordenacao" class="input"><option value="numero">Número</option><option value="antiga">Mais antigas</option><option value="recente">Mais recentes</option><option value="maior">Maior consumo</option><option value="menor">Menor consumo</option><option value="cliente">Nome do cliente</option></select></label>
+              <div class="comandas-view" role="group" aria-label="Modo de visualização">
+                <button type="button" data-comandas-view="cards" aria-pressed="true">Cartões</button>
+                <button type="button" data-comandas-view="list" aria-pressed="false">Lista</button>
+              </div>
+            </div>
           </div>
-          <div class="comandas-grade" id="comandas-grade"><div class="empty">Carregando...</div></div>
+          <div class="comandas-grade" id="comandas-grade" data-view="cards"><div class="empty">Carregando...</div></div>
+          <div class="comandas-list-footer">
+            <span id="comandas-filtrados">—</span><button type="button" id="comandas-limpar" class="btn btn-secondary btn-sm" hidden>Limpar filtros</button>
+          </div>
+          <div class="comandas-pagination" id="comandas-pagination" hidden><button type="button" class="btn btn-secondary btn-sm" id="comandas-anterior">Anterior</button><span id="comandas-pagina"></span><button type="button" class="btn btn-secondary btn-sm" id="comandas-proxima">Próxima</button></div>
+          <div class="comandas-insights" aria-label="Indicadores complementares">
+            <div><span>Consumo médio por comanda com itens</span><strong id="comandas-ticket-medio">—</strong></div>
+            <div><span>Tempo médio em aberto</span><strong id="comandas-tempo-medio">—</strong></div>
+            <div><span>Maior consumo em aberto</span><strong id="comandas-maior-consumo">—</strong></div>
+          </div>
         </section>
 
         <aside class="table-card comandas-detalhe" id="comandas-detalhe" tabindex="-1" aria-label="Detalhes da comanda" aria-live="polite">
@@ -93,7 +116,12 @@
             <button type="button" class="btn btn-primary comandas-detalhe__cobrar" id="btn-cobrar-comanda" onclick="cobrarComanda()">Cobrar no caixa <span aria-hidden="true">→</span></button></div>
             <h3 class="comandas-items-title">Itens lançados</h3>
             <ul class="comandas-detalhe__linhas" id="comandas-detalhe-linhas"></ul>
-            <p class="inline-note">Abre o PDV no caixa aberto, já com esta comanda. Tirar item e dividir a conta também são feitos lá.</p>
+            <div class="comandas-detail-tools">
+              <button type="button" class="btn btn-secondary btn-sm" id="comandas-copiar">Copiar resumo</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="comandas-imprimir">Imprimir conferência</button>
+            </div>
+            <p class="inline-note comandas-pdv-note">Para lançar produtos, transferir itens, dividir a conta ou retirar consumo com autorização, abra esta comanda no PDV pelo botão acima.</p>
+            <p class="comandas-print-only">Conferência de consumo · documento não fiscal · não comprova pagamento.</p>
             <form class="comandas-detalhe__nome" id="comandas-nome-form">
               <label for="comandas-nome-input">Nome do cliente</label>
               <div class="comandas-detalhe__nome-linha">
