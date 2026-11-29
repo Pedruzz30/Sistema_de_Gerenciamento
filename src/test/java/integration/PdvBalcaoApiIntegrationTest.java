@@ -692,6 +692,39 @@ class PdvBalcaoApiIntegrationTest {
     }
 
     @Test
+    void recuperacaoMobileConcorrenteComPrimeiroPedidoDecideUmaUnicaVez() throws Exception {
+        String sufixo = sufixoUnico();
+        String ean = ean13(sufixo + "3");
+        int numero = numerosDeComandaLivres(9000, 9899, 1);
+        assertOk(post("/api/produtos/revenda", revenda("Mobile concorrente " + sufixo, ean, ""), gerente));
+        long variacao = json(assertOk(get("/api/pdv/codigos/" + ean, caixa))).path("variacao").path("variacaoId").asLong();
+        String rota = "/api/comandas/" + numero + "/lancar";
+        String recuperar = "/api/comandas/" + numero + "/recuperar-lancamento";
+        String chave = "mobile-disputa-" + sufixo;
+        var corpo = Map.of("vendaEsperada", 0, "itens", List.of(Map.of("variacaoId", variacao, "quantidade", "1")));
+        var observada = Map.of("vendaEsperada", 0);
+        var respostas = executarEmParalelo(
+                () -> postIdempotente(rota, corpo, caixa, chave),
+                () -> postIdempotente(recuperar, observada, caixa, chave));
+        assertTrue(respostas.stream().anyMatch(r -> r.getStatusCode().is2xxSuccessful()));
+        assertTrue(respostas.stream().allMatch(r -> r.getStatusCode().is2xxSuccessful() || r.getStatusCode().is4xxClientError()));
+        JsonNode recibo = json(assertOk(postIdempotente(recuperar, observada, caixa, chave)));
+        assertTrue(recibo.path("executada").asBoolean() != recibo.path("cancelada").asBoolean());
+        if (recibo.path("executada").asBoolean()) {
+            assertBig("5", totalComanda(numero));
+            assertOk(postIdempotente(rota, corpo, caixa, chave));
+            assertBig("5", totalComanda(numero));
+        } else {
+            assertEquals(null, totalComanda(numero));
+            assertTrue(postIdempotente(rota, corpo, caixa, chave).getStatusCode().is4xxClientError());
+            assertEquals(null, totalComanda(numero));
+        }
+        assertEquals(recibo, json(assertOk(postIdempotente(recuperar, observada, caixa, chave))));
+        assertTrue(postIdempotente("/api/comandas/" + (numero+1) + "/recuperar-lancamento",
+                observada, caixa, chave).getStatusCode().is4xxClientError());
+    }
+
+    @Test
     void pedidoDoCelularAbreAComandaESomaNaMesmaLinha() throws Exception {
         String sufixo = sufixoUnico();
         String eanLata = ean13(sufixo + "5");
