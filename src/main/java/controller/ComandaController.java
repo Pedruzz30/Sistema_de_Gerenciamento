@@ -66,21 +66,23 @@ public class ComandaController {
         Usuario usuario = operador(ruHeader);
         List<ComandaService.ItemLancado> itens = request == null || request.itens() == null ? List.of()
                 : request.itens().stream()
-                .filter(i -> i != null && i.variacaoId() != null)
-                .map(i -> new ComandaService.ItemLancado(i.variacaoId(), i.quantidade())).toList();
-        return ResponseEntity.ok(comandaService.lancar(usuario, numero, itens, request == null ? null : request.cliente()));
+                .map(i -> i == null || i.variacaoId() == null ? null : new ComandaService.ItemLancado(i.variacaoId(), i.quantidade())).toList();
+        return ResponseEntity.ok(comandaService.lancar(usuario, numero, itens, request == null ? null : request.cliente(), request == null ? null : request.vendaEsperada()));
     }
 
     /** O caixa guardou a comanda: o que é da cozinha e ainda não foi, vai agora. */
     @PostMapping("/{numero}/cozinha")
     public ResponseEntity<java.util.Map<String, Boolean>> cozinha(@PathVariable int numero,
+                                                                  @org.springframework.web.bind.annotation.RequestParam(required = false) Long vendaEsperada,
                                                                   @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {
-        return ResponseEntity.ok(java.util.Map.of("enviado", comandaService.enviarCozinha(operador(ruHeader), numero)));
+        return ResponseEntity.ok(java.util.Map.of("enviado", comandaService.enviarCozinha(operador(ruHeader), numero, vendaEsperada)));
     }
 
     public record ItemLancarRequest(Long variacaoId, java.math.BigDecimal quantidade) {}
 
-    public record LancarRequest(List<ItemLancarRequest> itens, String cliente) {}
+    public record LancarRequest(List<ItemLancarRequest> itens, String cliente, Long vendaEsperada) {
+        public LancarRequest(List<ItemLancarRequest> itens, String cliente) { this(itens, cliente, null); }
+    }
 
     /** Abre (ou retoma) pelo número. O nome do cliente é opcional; em branco, fica o que já estava. */
     @PostMapping("/{numero}/abrir")
@@ -96,11 +98,13 @@ public class ComandaController {
     public ResponseEntity<ComandaResponse> cliente(@PathVariable int numero,
                                                    @org.springframework.web.bind.annotation.RequestBody(required = false) ClienteRequest request,
                                                    @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {
-        Comanda comanda = comandaService.definirCliente(operador(ruHeader), numero, request == null ? null : request.cliente());
+        Comanda comanda = comandaService.definirCliente(operador(ruHeader), numero, request == null ? null : request.cliente(), request == null ? null : request.vendaEsperada());
         return ResponseEntity.ok(ComandaResponse.from(comanda));
     }
 
-    public record ClienteRequest(String cliente) {}
+    public record ClienteRequest(String cliente, Long vendaEsperada) {
+        public ClienteRequest(String cliente) { this(cliente, null); }
+    }
 
     /** Passa itens de outra comanda (ou do balcão) para esta. Sem itens na origem, ela fecha. */
     @PostMapping("/{numero}/transferir")
@@ -195,8 +199,9 @@ public class ComandaController {
 
     @DeleteMapping("/{numero}")
     public ResponseEntity<Void> excluirVazia(@PathVariable int numero,
+                                             @org.springframework.web.bind.annotation.RequestParam(required = false) Long vendaEsperada,
                                              @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {
-        comandaService.cancelarVazia(operador(ruHeader), numero);
+        comandaService.cancelarVazia(operador(ruHeader), numero, vendaEsperada);
         return ResponseEntity.noContent().build();
     }
 

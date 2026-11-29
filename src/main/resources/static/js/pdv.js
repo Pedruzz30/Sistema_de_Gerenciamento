@@ -2183,8 +2183,9 @@ let cozinhaLigada = false;
 let cozinhaPodeConfigurar = false;
 
 function enviarCozinhaPDV(numero) {
-  if (!cozinhaLigada || !numero) return;
-  fetch(`/api/comandas/${numero}/cozinha`, { method: 'POST' })
+  const vendaEsperada = Number(pdvVendaAtual?.id);
+  if (!cozinhaLigada || !numero || !Number.isSafeInteger(vendaEsperada) || vendaEsperada<=0) return;
+  fetch(`/api/comandas/${numero}/cozinha?vendaEsperada=${vendaEsperada}`, { method: 'POST' })
     .then(resp => (resp.ok ? resp.json() : null))
     .then(resultado => {
       if (resultado && resultado.enviado) showToast(`Pedido da comanda ${numero} mandado para a cozinha.`, 'success');
@@ -2779,7 +2780,7 @@ async function abrirComandaPDV(numero, cliente = '') {
     const respNome = await fetch(`/api/comandas/${numero}/cliente`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cliente: nome })
+      body: JSON.stringify({ cliente: nome, vendaEsperada: pdvVendaAtual?.id })
     });
     if (!respNome.ok) {
       mostrarAlert('alert-pdv', await safeReadErrorMessage(respNome, 'Não foi possível anotar o nome.'), 'error');
@@ -2883,7 +2884,7 @@ function renderComandasPDV() {
           <span>Comanda ${c.numero} · ${itens} ${itens === 1 ? 'item' : 'itens'}${c.cliente ? `<span class="pdv-comanda-cliente">${escapeHtml(c.cliente)}</span>` : ''}</span>
           <strong>${formatarMoedaPDV(c.total)}</strong>
         </button>
-        ${itens === 0 ? `<button type="button" class="pdv-pag-link" data-excluir-comanda="${c.numero}">Excluir vazia</button>` : ''}
+        ${itens === 0 ? `<button type="button" class="pdv-pag-link" data-excluir-comanda="${c.numero}" data-venda-esperada="${c.vendaId}">Excluir vazia</button>` : ''}
       </div>`;
   }).join('');
   lista.querySelectorAll('[data-comanda-pdv]').forEach(botao => botao.addEventListener('click', async () => {
@@ -2891,7 +2892,7 @@ function renderComandasPDV() {
     if (await abrirComandaPDV(Number(botao.dataset.comandaPdv), cliente)) fecharComandasPDV();
   }));
   lista.querySelectorAll('[data-excluir-comanda]').forEach(botao => botao.addEventListener('click', async () => {
-    const resp = await fetch(`/api/comandas/${botao.dataset.excluirComanda}`, { method: 'DELETE' });
+    const resp = await fetch(`/api/comandas/${botao.dataset.excluirComanda}?vendaEsperada=${botao.dataset.vendaEsperada}`, { method: 'DELETE' });
     if (!resp.ok) mostrarAlert('alert-pdv-comandas', await safeReadErrorMessage(resp, 'Não foi possível excluir.'), 'error');
     else abrirComandasPDV();
   }));

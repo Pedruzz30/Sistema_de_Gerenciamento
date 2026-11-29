@@ -534,6 +534,16 @@ class PdvBalcaoApiIntegrationTest {
 
         long nova = json(assertOk(post("/api/comandas/" + numero + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
         assertTrue(nova != antiga, "Reutilizar cartao gera outra venda");
+        String rota = "/api/comandas/" + numero;
+        assertTrue(delete(rota + "?vendaEsperada=" + antiga, caixa).getStatusCode().is4xxClientError());
+        assertTrue(put(rota + "/cliente", Map.of("cliente", "Nome antigo", "vendaEsperada", antiga), caixa).getStatusCode().is4xxClientError());
+        assertTrue(post(rota + "/cozinha?vendaEsperada=" + antiga, Map.of(), caixa).getStatusCode().is4xxClientError());
+        for (long esperada : new long[]{antiga, 0}) {
+            assertTrue(post(rota + "/lancar", Map.of("vendaEsperada", esperada,
+                    "itens", List.of(Map.of("variacaoId", variacao, "quantidade", "1"))), caixa).getStatusCode().is4xxClientError());
+        }
+        assertBig("0", totalComanda(numero));
+        assertTrue(json(assertOk(get(rota, caixa))).path("cliente").isNull());
         assertOk(post("/api/vendas/" + nova + "/itens", Map.of("variacaoId", variacao, "quantidade", "1"), caixa));
         assertBig("5", totalComanda(numero));
         assertVendaDeComandaEncerrada(antiga, variacao);
@@ -632,6 +642,12 @@ class PdvBalcaoApiIntegrationTest {
 
         assertTrue(post("/api/comandas/" + numero + "/lancar", Map.of("itens", List.of()), caixa)
                 .getStatusCode().is4xxClientError(), "Pedido vazio");
+        assertTrue(post("/api/comandas/" + numero + "/lancar", Map.of("itens", List.of(
+                Map.of("variacaoId", gelada, "quantidade", "1"),
+                Map.of("variacaoId", 0, "quantidade", "0"))), caixa).getStatusCode().is4xxClientError(),
+                "Pedido parcialmente invalido nao pode lançar uma parte");
+        assertTrue(post("/api/comandas/" + numero + "/lancar", Map.of("itens", List.of(
+                Map.of("variacaoId", gelada, "quantidade", "0.0000001"))), caixa).getStatusCode().is4xxClientError());
         assertBig("15", json(assertOk(get("/api/comandas/" + numero, caixa))).path("total").decimalValue());
         assertBig("15", totalComanda(numero));
     }

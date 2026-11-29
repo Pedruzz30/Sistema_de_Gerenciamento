@@ -250,13 +250,14 @@ function renderPedido() {
 async function lancar() {
   if (!pedido.length || !comanda) return;
   const botao = $('btn-lancar');
+  if (botao.disabled) return;
   botao.disabled = true;
   const quantos = pedido.reduce((s, p) => s + p.quantidade, 0);
   try {
     comanda = await api(`/api/comandas/${comanda.numero}/lancar`, {
       method: 'POST',
       // O nome vai junto do pedido; em branco, fica o que já estava anotado.
-      body: JSON.stringify({ itens: pedido.map(p => ({ variacaoId: p.variacaoId, quantidade: p.quantidade })), cliente: $('cliente-comanda').value.trim() })
+      body: JSON.stringify({ itens: pedido.map(p => ({ variacaoId: p.variacaoId, quantidade: p.quantidade })), cliente: $('cliente-comanda').value.trim(), vendaEsperada: comanda.nova ? 0 : comanda.vendaId })
     });
     pedido = [];
     $('busca').value = '';

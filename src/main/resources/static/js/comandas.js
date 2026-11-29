@@ -220,6 +220,11 @@ async function carregarDetalhe(numero) {
 }
 
 function mostrarDetalhe(detalhe) {
+  if (detalhe && detalheAtual && Number(detalhe.vendaId) !== Number(detalheAtual.vendaId)) {
+    nomeEditado = false;
+    document.getElementById('comandas-nome-input').value = detalhe.cliente || '';
+    mostrarAlert('alert-comandas', 'O cartão foi reutilizado. Confira o novo cliente antes de editar.', 'error');
+  }
   detalheAtual = detalhe;
   detalheConfirmado = detalhe ? Number(detalhe.numero) : null;
   document.getElementById('btn-cobrar-comanda').disabled = !detalhe || detalheConfirmado !== selecionada;
@@ -260,8 +265,9 @@ async function selecionarComanda(numero, mostrarNoMobile = false) {
 }
 
 async function salvarNomeComanda() {
-  if (!selecionada) return;
+  if (!selecionada || !detalheAtual || Number(detalheAtual.numero) !== selecionada) return;
   const numero = selecionada;
+  const vendaEsperada = detalheAtual.vendaId;
   const cliente = document.getElementById('comandas-nome-input').value.trim();
   const botao = document.getElementById('btn-salvar-nome');
   if (botao.disabled) return;
@@ -270,7 +276,7 @@ async function salvarNomeComanda() {
     const resp = await fetch(`/api/comandas/${numero}/cliente`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cliente })
+      body: JSON.stringify({ cliente, vendaEsperada })
     });
     if (!resp.ok) throw new Error(await lerErro(resp, 'Não foi possível salvar o nome.'));
     if (selecionada === numero) nomeEditado = false;
