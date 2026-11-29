@@ -46,6 +46,19 @@ public class VendaItemRepositoryAdapter
     }
 
     @Override
+    public java.util.Map<Long, Totais> totaisAtivosPorVendas(List<Long> vendas) {
+        var resultado = new java.util.HashMap<Long, Totais>();
+        // Limita o tamanho de IN mesmo no pior caso de cartoes numerados.
+        for (int inicio = 0; inicio < vendas.size(); inicio += 500) {
+            var lote = vendas.subList(inicio, Math.min(vendas.size(), inicio + 500));
+            for (var linha : delegate.sumarizarPorVendas(lote, StatusVendaItem.ATIVO)) {
+                resultado.put(linha.getVendaId(), new Totais(linha.getQuantidade(), linha.getTotal()));
+            }
+        }
+        return resultado;
+    }
+
+    @Override
     public void flush() {
         delegate.flush();
     }

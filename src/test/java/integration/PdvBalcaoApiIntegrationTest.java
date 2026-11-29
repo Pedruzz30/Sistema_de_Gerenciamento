@@ -620,6 +620,32 @@ class PdvBalcaoApiIntegrationTest {
     }
 
     @Test
+    void listaDeComandasAgregadaMantemTotaisEDetalhes() throws Exception {
+        String sufixo = sufixoUnico();
+        String ean = ean13(sufixo + "9");
+        int inicio = numerosDeComandaLivres(1000, 8999, 12);
+        assertOk(post("/api/produtos/revenda", revenda("Agregacao " + sufixo, ean, ""), gerente));
+        long variacao = json(assertOk(get("/api/pdv/codigos/" + ean, caixa))).path("variacao").path("variacaoId").asLong();
+        for (int n = 0; n < 12; n++) {
+            long venda = json(assertOk(post("/api/comandas/" + (inicio+n) + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
+            if (n % 3 != 0) {
+                assertOk(post("/api/vendas/" + venda + "/itens", Map.of("variacaoId", variacao, "quantidade", String.valueOf(n)), caixa));
+            }
+        }
+        JsonNode lista = json(assertOk(get("/api/comandas", caixa)));
+        for (int n = 0; n < 12; n++) {
+            final int numero = inicio+n;
+            JsonNode resumo = java.util.stream.StreamSupport.stream(lista.spliterator(), false)
+                    .filter(c -> c.path("numero").asInt() == numero).findFirst().orElseThrow();
+            JsonNode detalhe = json(assertOk(get("/api/comandas/" + numero, caixa)));
+            assertEquals(detalhe.path("vendaId"), resumo.path("vendaId"));
+            assertEquals(0, detalhe.path("total").decimalValue().compareTo(resumo.path("total").decimalValue()));
+            assertEquals(0, detalhe.path("itens").decimalValue().compareTo(resumo.path("itens").decimalValue()));
+            assertBig(String.valueOf(n % 3 == 0 ? 0 : n * 5), resumo.path("total").decimalValue());
+        }
+    }
+
+    @Test
     void pedidoDoCelularAbreAComandaESomaNaMesmaLinha() throws Exception {
         String sufixo = sufixoUnico();
         String eanLata = ean13(sufixo + "5");

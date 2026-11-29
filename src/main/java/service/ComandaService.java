@@ -167,7 +167,13 @@ public class ComandaService {
 
     @Transactional(readOnly = true)
     public List<Resumo> listarAbertas() {
-        return comandaRepository.listarAbertas().stream().map(comanda -> resumir(comanda)).toList();
+        List<Comanda> abertas = comandaRepository.listarAbertas();
+        var totais = itemRepository.totaisAtivosPorVendas(abertas.stream().map(Comanda::getVendaId).toList());
+        return abertas.stream().map(c -> {
+            var valores = totais.getOrDefault(c.getVendaId(), VendaItemRepository.Totais.ZERO);
+            return new Resumo(c.getNumero(), c.getVendaId(), c.getAbertaEm(),
+                    valores.quantidade().stripTrailingZeros(), valores.total().setScale(2, RoundingMode.HALF_UP), c.getCliente());
+        }).toList();
     }
 
     private Resumo resumir(Comanda comanda) {
