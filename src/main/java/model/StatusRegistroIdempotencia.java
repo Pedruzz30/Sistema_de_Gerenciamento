@@ -2,5 +2,6 @@ package model;
 
 public enum StatusRegistroIdempotencia {
     PROCESSANDO,
-    CONCLUIDA
+    CONCLUIDA,
+    CANCELADA
 }

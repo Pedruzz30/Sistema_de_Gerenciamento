@@ -17,6 +17,8 @@ class PortaCelularNovoTest {
         assertTrue(PortaCelularFilter.permitidoNoCelular("/api/comandas", "GET"));
         assertTrue(PortaCelularFilter.permitidoNoCelular("/api/comandas/12", "GET"));
         assertTrue(PortaCelularFilter.permitidoNoCelular("/api/comandas/12/lancar", "POST"));
+        assertTrue(PortaCelularFilter.permitidoNoCelular("/api/comandas/12/recuperar-lancamento", "POST"));
+        assertFalse(PortaCelularFilter.permitidoNoCelular("/api/comandas/12/recuperar-lancamento", "GET"));
         assertTrue(PortaCelularFilter.permitidoNoCelular("/api/comandas/12/abrir", "POST"));
         assertTrue(PortaCelularFilter.permitidoNoCelular("/api/pdv/teclas/opcoes", "GET"));
     }

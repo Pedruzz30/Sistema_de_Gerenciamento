@@ -1355,7 +1355,37 @@ try {
       await esperarTexto(cel, '#btn-lancar', 'Lançar 2 itens · R$ 9,00');
       await cel.locator('#teclas .tecla', { hasText: 'Gelo 5kg' }).click();
       await naTela(cel, '#btn-lancar');
+      const rotaPedido = '**/api/comandas/11/lancar';
+      let chaveOriginal, corpoOriginal;
+      const perderPedido = async route => {
+        chaveOriginal = route.request().headers()['idempotency-key'];
+        corpoOriginal = route.request().postData();
+        const resposta = await route.fetch();
+        assert.equal(resposta.status(), 200);
+        await route.abort('failed');
+      };
+      await cel.route(rotaPedido, perderPedido);
+      try {
+        await cel.click('#btn-lancar');
+        await esperarTexto(cel, '#aviso', 'Resultado não confirmado');
+        assert.ok(chaveOriginal);
+        await cel.reload();
+        await esperarTexto(cel, '#btn-lancar', 'Conferir pedido pendente');
+        const referencia = await cel.evaluate(() => {
+          const k=Object.keys(localStorage).find(k=>k.startsWith('stockos.mobile.pedido.v2.'));
+          return JSON.parse(localStorage.getItem(k));
+        });
+        assert.deepEqual(Object.keys(referencia).sort(),['ru','numero','chave','vendaEsperada','quantos'].sort());
+        assert.equal(referencia.chave,chaveOriginal);
+        assert.equal(await cel.locator('#cliente-comanda').isEnabled(), false);
+      } finally {
+        await cel.unroute(rotaPedido, perderPedido);
+      }
+      const repeticao = cel.waitForRequest(r => r.url().endsWith('/api/comandas/11/recuperar-lancamento') && r.method()==='POST');
       await cel.click('#btn-lancar');
+      const reenviada = await repeticao;
+      assert.equal(reenviada.headers()['idempotency-key'], chaveOriginal);
+      assert.deepEqual(JSON.parse(reenviada.postData()),{vendaEsperada:JSON.parse(corpoOriginal).vendaEsperada});
       await esperarTexto(cel, '#aviso', '3 itens lançados na comanda 11');
       await esperarTexto(cel, '#comanda-total', reais(9 + precoGelo));
       // Mais uma Skol depois: soma na mesma linha.
@@ -1814,6 +1844,63 @@ try {
     });
   }
   await dono.setViewportSize({width:1366,height:650});
+
+  await passo(dono, 'PDV: recuperar pagamento com resposta perdida apos fechar a aba', async () => {
+    const terminal = await dono.context().newPage();
+    terminal.setDefaultTimeout(15000);
+    terminal.on('pageerror', erro => errosDePagina.push(`${terminal.url()}: ${erro.message}`));
+    let vendaId;
+    try {
+      await terminal.goto(`${BASE}/caixas.html`);
+      await botoesLigados(terminal);
+      await cardDoCaixa(terminal, 3).locator('button:has-text("PDV")').click();
+      await terminal.waitForSelector('#modal-pdv.open');
+      await terminal.waitForFunction(() => document.activeElement?.id === 'pdv-leitura');
+      await bipar(terminal, 'c91');
+      await esperarTexto(terminal, '#pdv-comanda-label', 'Comanda 91');
+      await bipar(terminal, EAN_LATA);
+      await esperarTexto(terminal, '#pdv-total', 'R$ 4,50');
+      await terminal.keyboard.press('F10');
+      await terminal.waitForSelector('#pdv-pagamento:not([hidden])');
+      await terminal.keyboard.press('F6');
+      await terminal.waitForSelector('[data-forma-pdv="PIX"].pdv-forma--ativa');
+      let status;
+      const rota = '**/api/vendas/*/finalizar';
+      const perderResposta = async route => {
+        vendaId = Number(new URL(route.request().url()).pathname.split('/')[3]);
+        const resposta = await route.fetch();
+        status = resposta.status();
+        await route.abort('failed');
+      };
+      await terminal.route(rota, perderResposta);
+      try {
+        await terminal.keyboard.press('Enter');
+        await esperarTexto(terminal, '#alert-pdv', 'A resposta da venda não foi confirmada');
+        assert.equal(status,200,'A venda precisa estar registrada no servidor antes da perda da resposta');
+        assert.ok(vendaId > 0);
+      } finally {
+        await terminal.unroute(rota, perderResposta);
+      }
+      const { corpo: registrada } = await api(terminal, '/api/vendas/'+vendaId);
+      assert.equal(registrada.status,'FINALIZADA');
+    } finally {
+      await terminal.close();
+    }
+    await dono.goto(`${BASE}/caixas.html`);
+    await botoesLigados(dono);
+    await cardDoCaixa(dono, 3).locator('button:has-text("PDV")').click();
+    await dono.waitForSelector('#modal-pdv.open');
+    await dono.waitForSelector('#pdv-recuperar-operacao:not([hidden])');
+    await esperarTexto(dono,'#alert-pdv','pagamento sem confirmação');
+    await dono.click('#btn-pdv-recuperar-operacao');
+    await esperarTexto(dono,'#alert-pdv','Registro financeiro anterior confirmado');
+    await esperarTexto(dono,'#pdv-total','R$ 0,00');
+    assert.equal(await dono.locator('#pdv-recuperar-operacao').isVisible(),false);
+    const { corpo: depois } = await api(dono, '/api/vendas/'+vendaId);
+    assert.equal(depois.status,'FINALIZADA');
+    const { corpo: comandas } = await api(dono, '/api/comandas');
+    assert.ok(!comandas.some(c=>Number(c.numero)===91),'Cartao pago nao volta a abrir na recuperacao');
+  });
 
   await passo(dono, 'Sair encerra a sessao', async () => {
     await dono.goto(`${BASE}/estoque.html`);

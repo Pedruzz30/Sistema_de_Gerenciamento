@@ -58,6 +58,9 @@ class PdvBalcaoApiIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private service.FinalizacaoVendaService finalizacaoVendaService;
+
     private Usuario gerente;
     private Usuario caixa;
 
@@ -238,9 +241,52 @@ class PdvBalcaoApiIntegrationTest {
         long vendaOrigem = json(assertOk(post("/api/comandas/" + origem + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
         long item = json(assertOk(post("/api/vendas/" + vendaOrigem + "/itens", Map.of("variacaoId", gelada, "quantidade", "3"), caixa))).path("id").asLong();
 
+        // Pedidos inválidos não podem criar o destino nem alterar a origem.
+        for (var itensInvalidos : List.of(
+                List.of(Map.of("itemId", item, "quantidade", "1"), Map.of("itemId", item, "quantidade", "1")),
+                List.of(Map.of("itemId", item, "quantidade", "0.0000001")),
+                List.of(Map.of("itemId", item, "quantidade", "1"), Map.of("itemId", 0L, "quantidade", "0")))) {
+            assertTrue(post("/api/comandas/" + destino + "/transferir",
+                    Map.of("vendaOrigemId", vendaOrigem, "itens", itensInvalidos), caixa)
+                    .getStatusCode().is4xxClientError(), "Pedido invalido deve ser recusado integralmente");
+            assertBig("15", totalComanda(origem));
+            assertEquals(null, totalComanda(destino));
+        }
+
+        // Um terminal que observou um cartao antigo nao pode transferir para o novo cliente.
+        long destinoAntigo = json(assertOk(post("/api/comandas/" + destino + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
+        assertOk(delete("/api/comandas/" + destino, caixa));
+        assertEquals(0L, json(assertOk(get("/api/comandas/" + destino + "/identidade", caixa))).path("vendaId").asLong());
+        long destinoNovo = json(assertOk(post("/api/comandas/" + destino + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
+        assertTrue(destinoNovo != destinoAntigo);
+        assertEquals(destinoNovo, json(assertOk(get("/api/comandas/" + destino + "/identidade", caixa))).path("vendaId").asLong());
+        for (long esperado : new long[]{destinoAntigo, 0L}) {
+            assertTrue(postIdempotente("/api/comandas/" + destino + "/transferir", Map.of(
+                    "vendaOrigemId", vendaOrigem, "vendaDestinoEsperada", esperado,
+                    "itens", List.of(Map.of("itemId", item, "quantidade", "1"))), caixa,
+                    "destino-antigo-" + vendaOrigem + "-" + esperado).getStatusCode().is4xxClientError());
+            assertBig("15", totalComanda(origem));
+            assertBig("0", totalComanda(destino));
+        }
+
+        // O catalogo mudou depois do consumo: fracionar nao reprecifica o pedido.
+        jdbc.update("update variacoes_item_cardapio set preco_venda = 9 where id = ?", gelada);
         // Uma das 3 latas foi para a mesa do lado.
-        JsonNode parte = json(assertOk(post("/api/comandas/" + destino + "/transferir", Map.of(
-                "vendaOrigemId", vendaOrigem, "itens", List.of(Map.of("itemId", item, "quantidade", "1"))), caixa)));
+        String rotaParcial = "/api/comandas/" + destino + "/transferir";
+        var corpoParcial = Map.of("vendaOrigemId", vendaOrigem, "vendaDestinoEsperada", destinoNovo,
+                "itens", List.of(Map.of("itemId", item, "quantidade", "1")));
+        String chaveParcial = "comanda-transferir-parte-" + vendaOrigem;
+        JsonNode parte = json(assertOk(postIdempotente(rotaParcial, corpoParcial, caixa, chaveParcial)));
+        assertEquals(parte, json(assertOk(postIdempotente(rotaParcial, corpoParcial, caixa, chaveParcial))),
+                "Mesmo recibo sem mover outra lata");
+        var recuperar = Map.of("tipo", "transferir", "vendaOrigemId", vendaOrigem);
+        String rotaRecuperar = "/api/comandas/recuperar-operacao";
+        assertTrue(json(assertOk(postIdempotente(rotaRecuperar, recuperar, caixa, chaveParcial))).path("executada").asBoolean());
+        assertTrue(postIdempotente(rotaRecuperar, recuperar, gerente, chaveParcial).getStatusCode().is4xxClientError());
+        String chaveAtrasada = chaveParcial + "-atrasada";
+        assertTrue(json(assertOk(postIdempotente(rotaRecuperar, recuperar, caixa, chaveAtrasada))).path("cancelada").asBoolean());
+        assertTrue(postIdempotente(rotaParcial, corpoParcial, caixa, chaveAtrasada).getStatusCode().is4xxClientError());
+        assertTrue(json(assertOk(postIdempotente(rotaRecuperar, recuperar, caixa, chaveAtrasada))).path("cancelada").asBoolean());
         assertEquals(1, parte.path("itensMovidos").asInt());
         assertFalse(parte.path("origemVazia").asBoolean());
         assertBig("10", totalComanda(origem));
@@ -253,13 +299,19 @@ class PdvBalcaoApiIntegrationTest {
                 "vendaOrigemId", vendaOrigem, "itens", List.of(Map.of("itemId", item, "quantidade", "1"))), caixa)
                 .getStatusCode().is4xxClientError(), "Para a própria comanda é recusado");
 
-        // Juntar: o resto vai inteiro e a comanda de origem fecha.
-        JsonNode juntar = json(assertOk(post("/api/comandas/" + destino + "/transferir", Map.of(
-                "vendaOrigemId", vendaOrigem, "itens", List.of(Map.of("itemId", item, "quantidade", "2"))), caixa)));
+        // Juntar: o resto vai inteiro e a comanda de origem fecha. Reenvio devolve o recibo original.
+        String rota = "/api/comandas/" + destino + "/transferir";
+        var corpo = Map.of("vendaOrigemId", vendaOrigem, "itens", List.of(Map.of("itemId", item, "quantidade", "2")));
+        String chave = "comanda-transferir-" + vendaOrigem;
+        JsonNode juntar = json(assertOk(postIdempotente(rota, corpo, caixa, chave)));
+        assertEquals(juntar, json(assertOk(postIdempotente(rota, corpo, caixa, chave))));
+        assertTrue(postIdempotente(rota, Map.of("vendaOrigemId", vendaOrigem, "itens",
+                List.of(Map.of("itemId", item, "quantidade", "1"))), caixa, chave).getStatusCode().is4xxClientError());
         assertTrue(juntar.path("origemVazia").asBoolean());
         assertEquals(origem, juntar.path("comandaOrigemFechada").asInt());
         assertBig("15", totalComanda(destino));
         assertEquals(null, totalComanda(origem), "A comanda juntada sai da lista");
+        assertVendaDeComandaEncerrada(vendaOrigem, gelada);
     }
 
     @Test
@@ -288,18 +340,258 @@ class PdvBalcaoApiIntegrationTest {
         assertTrue(post("/api/comandas/" + numero + "/retirar", Map.of("itens", List.of(Map.of("itemId", item, "quantidade", "4")),
                 "motivo", "Lançado errado", "autorizacao", gerenteOk), caixa).getStatusCode().is4xxClientError(), "Mais do que tem");
 
+        for (var itensInvalidos : List.of(
+                List.of(Map.of("itemId", item, "quantidade", "1"), Map.of("itemId", item, "quantidade", "1")),
+                List.of(Map.of("itemId", item, "quantidade", "0.0000001")),
+                List.of(Map.of("itemId", item, "quantidade", "1"), Map.of("itemId", 0L, "quantidade", "-1")))) {
+            assertTrue(post("/api/comandas/" + numero + "/retirar",
+                    Map.of("itens", itensInvalidos, "motivo", "Lancado errado"), gerente)
+                    .getStatusCode().is4xxClientError(), "Pedido invalido deve ser recusado integralmente");
+            assertBig("15", totalComanda(numero));
+        }
+
+        // A retirada parcial tambem preserva o preco contratado.
+        jdbc.update("update variacoes_item_cardapio set preco_venda = 9 where id = ?", gelada);
         // Com o gerente: 1 das 3 latas sai.
-        JsonNode retirada = json(assertOk(post("/api/comandas/" + numero + "/retirar",
-                Map.of("itens", umaLata, "motivo", "Lançado errado", "autorizacao", gerenteOk), caixa)));
+        String rotaParcial = "/api/comandas/" + numero + "/retirar";
+        var corpoParcial = Map.of("vendaOrigemId", venda, "itens", umaLata, "motivo", "Lançado errado", "autorizacao", gerenteOk);
+        String chaveParcial = "comanda-retirar-parte-" + venda;
+        JsonNode retirada = json(assertOk(postIdempotente(rotaParcial, corpoParcial, caixa, chaveParcial)));
+        assertEquals(retirada, json(assertOk(postIdempotente(rotaParcial, corpoParcial, caixa, chaveParcial))),
+                "Mesmo recibo sem retirar outra lata");
+        assertTrue(json(assertOk(postIdempotente("/api/comandas/recuperar-operacao",
+                Map.of("tipo", "retirar", "vendaOrigemId", venda), caixa, chaveParcial))).path("executada").asBoolean(),
+                "Operador consulta apenas a conclusao, sem repetir a retirada nem a senha");
+        assertTrue(postIdempotente(rotaParcial, Map.of("vendaOrigemId", venda, "itens", umaLata,
+                "motivo", "Motivo diferente", "autorizacao", gerenteOk), caixa, chaveParcial).getStatusCode().is4xxClientError());
         assertBig("5", retirada.path("valor").decimalValue());
         assertFalse(retirada.path("comandaFechada").asBoolean());
         assertBig("10", totalComanda(numero));
+        assertTrue(postIdempotente(rotaParcial, Map.of("vendaOrigemId", venda,
+                "itens", List.of(Map.of("itemId", item, "quantidade", "1", "quantidadeEsperada", "3")),
+                "motivo", "Lançado errado", "autorizacao", gerenteOk), caixa,
+                chaveParcial + "-desatualizada").getStatusCode().is4xxClientError());
+        assertBig("10", totalComanda(numero));
 
         // O gerente no caixa tira o resto sem pedir senha; vazia, a comanda fecha.
-        JsonNode resto = json(assertOk(post("/api/comandas/" + numero + "/retirar", Map.of(
-                "itens", List.of(Map.of("itemId", item, "quantidade", "2")), "motivo", "Cliente desistiu"), gerente)));
+        String rota = "/api/comandas/" + numero + "/retirar";
+        var corpo = Map.of("vendaOrigemId", venda, "itens", List.of(Map.of("itemId", item, "quantidade", "2")),
+                "motivo", "Cliente desistiu");
+        String chave = "comanda-retirar-" + venda;
+        JsonNode resto = json(assertOk(postIdempotente(rota, corpo, gerente, chave)));
+        assertEquals(resto, json(assertOk(postIdempotente(rota, corpo, gerente, chave))));
+        assertTrue(postIdempotente(rota, corpo, caixa, chave).getStatusCode().is4xxClientError(),
+                "Reenvio nao dispensa autorizacao");
+        long nova = json(assertOk(post("/api/comandas/" + numero + "/abrir", Map.of(), gerente))).path("vendaId").asLong();
+        assertTrue(nova != venda);
+        assertEquals(resto, json(assertOk(postIdempotente(rota, corpo, gerente, chave))));
+        assertTrue(postIdempotente(rota, corpo, gerente, chave + "-nova").getStatusCode().is4xxClientError());
+        assertBig("0", totalComanda(numero));
+        assertOk(delete("/api/comandas/" + numero, gerente));
         assertTrue(resto.path("comandaFechada").asBoolean());
         assertEquals(null, totalComanda(numero), "A comanda vazia sai da lista");
+        assertVendaDeComandaEncerrada(venda, gelada);
+    }
+
+    @Test
+    void recuperacaoPagamentoImpedeChegadaTardiaEConfirmaRecibo() throws Exception {
+        String sufixo = sufixoUnico();
+        String ean = ean13(sufixo + "6");
+        int numeroCaixa = numeroCaixaUnico();
+        assertOk(post("/api/produtos/revenda", revenda("Recuperar pagamento " + sufixo, ean, ""), gerente));
+        long variacao = json(assertOk(get("/api/pdv/codigos/" + ean, caixa))).path("variacao").path("variacaoId").asLong();
+        assertOk(post("/api/caixas/abrir", Map.of("numeroCaixa", numeroCaixa, "saldoInicial", 50), caixa));
+        long venda = json(assertOk(post("/api/vendas", Map.of("filialId", 1, "canal", "BALCAO", "itens",
+                List.of(Map.of("variacaoId", variacao, "quantidade", "1"))), caixa))).path("id").asLong();
+        String finalizar = "/api/vendas/" + venda + "/finalizar";
+        String recuperar = "/api/vendas/" + venda + "/recuperar-pagamento";
+        var corpo = Map.of("numeroCaixaLegado", numeroCaixa, "pagamentos", List.of(Map.of("forma", "PIX", "valor", "5")));
+        String atrasada = "pag-recuperar-" + venda;
+        JsonNode cancelada = json(assertOk(postIdempotente(recuperar, Map.of(), caixa, atrasada)));
+        assertTrue(cancelada.path("cancelada").asBoolean());
+        assertTrue(postIdempotente(finalizar, corpo, caixa, atrasada).getStatusCode().is4xxClientError());
+        assertEquals("RASCUNHO", json(assertOk(get("/api/vendas/" + venda, caixa))).path("status").asText());
+        assertBig("0", caixaAberto(numeroCaixa).path("totalVendas").decimalValue());
+
+        String efetiva = atrasada + "-efetiva";
+        assertOk(postIdempotente(finalizar, corpo, caixa, efetiva));
+        JsonNode confirmada = json(assertOk(postIdempotente(recuperar, Map.of(), caixa, efetiva)));
+        assertTrue(confirmada.path("executada").asBoolean());
+        assertFalse(confirmada.path("cancelada").asBoolean());
+        assertEquals(confirmada, json(assertOk(postIdempotente(recuperar, Map.of(), caixa, efetiva))));
+        assertTrue(postIdempotente(recuperar, Map.of(), gerente, efetiva).getStatusCode().is4xxClientError());
+        assertBig("5", caixaAberto(numeroCaixa).path("totalVendas").decimalValue());
+    }
+
+    @Test
+    void transferenciaConcorrenteComMesmaChaveExecutaUmaVez() throws Exception {
+        String sufixo = sufixoUnico();
+        String ean = ean13(sufixo + "8");
+        int origem = numerosDeComandaLivres(1000, 8999, 2);
+        int destino = origem + 1;
+        assertOk(post("/api/produtos/revenda", revenda("Replay concorrente " + sufixo, ean, ""), gerente));
+        long variacao = json(assertOk(get("/api/pdv/codigos/" + ean, caixa))).path("variacao").path("variacaoId").asLong();
+        long venda = json(assertOk(post("/api/comandas/" + origem + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
+        long item = json(assertOk(post("/api/vendas/" + venda + "/itens",
+                Map.of("variacaoId", variacao, "quantidade", "3"), caixa))).path("id").asLong();
+        long alvo = json(assertOk(post("/api/comandas/" + destino + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
+        String rota = "/api/comandas/" + destino + "/transferir";
+        var corpo = Map.of("vendaOrigemId", venda, "vendaDestinoEsperada", alvo,
+                "itens", List.of(Map.of("itemId", item, "quantidade", "1")));
+        String chave = "comanda-concorrente-" + venda;
+        var resultados = executarEmParalelo(
+                () -> postIdempotente(rota, corpo, caixa, chave),
+                () -> postIdempotente(rota, corpo, caixa, chave));
+        assertTrue(resultados.stream().anyMatch(r -> r.getStatusCode().is2xxSuccessful()));
+        assertTrue(resultados.stream().allMatch(r -> r.getStatusCode().is2xxSuccessful()
+                || r.getStatusCode().is4xxClientError()));
+        JsonNode recibo = json(assertOk(postIdempotente(rota, corpo, caixa, chave)));
+        assertEquals(1, recibo.path("itensMovidos").asInt());
+        assertBig("10", totalComanda(origem));
+        assertBig("5", totalComanda(destino));
+
+        // Chaves diferentes, mesma quantidade observada: apenas uma alteracao pode vencer.
+        var observado = Map.of("vendaOrigemId", venda, "vendaDestinoEsperada", alvo,
+                "itens", List.of(Map.of("itemId", item, "quantidade", "1", "quantidadeEsperada", "2")));
+        var distintas = executarEmParalelo(
+                () -> postIdempotente(rota, observado, caixa, chave + "-a"),
+                () -> postIdempotente(rota, observado, gerente, chave + "-b"));
+        assertEquals(1L, distintas.stream().filter(r -> r.getStatusCode().is2xxSuccessful()).count());
+        assertEquals(1L, distintas.stream().filter(r -> r.getStatusCode().is4xxClientError()).count());
+        assertBig("5", totalComanda(origem));
+        assertBig("10", totalComanda(destino));
+
+        // Corrida entre a mutacao atrasada e o cancelamento seguro da chave.
+        String outraChave = chave + "-recuperar";
+        var recuperar = Map.of("tipo", "transferir", "vendaOrigemId", venda);
+        var disputa = executarEmParalelo(
+                () -> postIdempotente(rota, corpo, caixa, outraChave),
+                () -> postIdempotente("/api/comandas/recuperar-operacao", recuperar, caixa, outraChave));
+        assertTrue(disputa.stream().allMatch(r -> r.getStatusCode().is2xxSuccessful()
+                || r.getStatusCode().is4xxClientError()));
+        JsonNode estado = json(assertOk(postIdempotente("/api/comandas/recuperar-operacao", recuperar, caixa, outraChave)));
+        assertTrue(estado.path("executada").asBoolean() != estado.path("cancelada").asBoolean());
+        if (estado.path("executada").asBoolean()) {
+            assertEquals(null, totalComanda(origem));
+            assertBig("15", totalComanda(destino));
+        } else {
+            assertBig("5", totalComanda(origem));
+            assertBig("10", totalComanda(destino));
+        }
+    }
+
+    private List<ResponseEntity<String>> executarEmParalelo(
+            java.util.concurrent.Callable<ResponseEntity<String>> a,
+            java.util.concurrent.Callable<ResponseEntity<String>> b) throws Exception {
+        var prontos = new java.util.concurrent.CountDownLatch(2);
+        var inicio = new java.util.concurrent.CountDownLatch(1);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var x = pool.submit(() -> {
+                prontos.countDown();
+                if (!inicio.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw new IllegalStateException("Inicio nao liberado");
+                return a.call();
+            });
+            var y = pool.submit(() -> {
+                prontos.countDown();
+                if (!inicio.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw new IllegalStateException("Inicio nao liberado");
+                return b.call();
+            });
+            assertTrue(prontos.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            inicio.countDown();
+            return List.of(x.get(30, java.util.concurrent.TimeUnit.SECONDS), y.get(30, java.util.concurrent.TimeUnit.SECONDS));
+        } finally {
+            inicio.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    private void assertVendaDeComandaEncerrada(long venda, long variacao) throws Exception {
+        JsonNode antiga = json(assertOk(get("/api/vendas/" + venda, caixa)));
+        assertEquals("CANCELADA", antiga.path("status").asText());
+        assertTrue(post("/api/vendas/" + venda + "/itens",
+                Map.of("variacaoId", variacao, "quantidade", "1"), caixa).getStatusCode().is4xxClientError(),
+                "Terminal desatualizado nao pode ressuscitar a venda de uma comanda encerrada");
+        assertTrue(postIdempotente("/api/vendas/" + venda + "/finalizar", Map.of(), caixa,
+                "comanda-encerrada-" + venda).getStatusCode().is4xxClientError(),
+                "Encerrar rascunho nao cria venda financeira");
+        assertEquals("CANCELADA", jdbc.queryForObject("select status from vendas where id = ?", String.class, venda));
+        assertEquals(0L, jdbc.queryForObject("select count(*) from vendas where id = ? and finalizada_em is not null", Long.class, venda));
+    }
+
+    @Test
+    void excluirComandaVaziaInvalidaVendaAntigaENaoAfetaReabertura() throws Exception {
+        String sufixo = sufixoUnico();
+        String ean = ean13(sufixo + "6");
+        int numero = numerosDeComandaLivres(1000, 8999, 1);
+        assertOk(post("/api/produtos/revenda", revenda("Comanda vazia " + sufixo, ean, ""), gerente));
+        long variacao = json(assertOk(get("/api/pdv/codigos/" + ean, caixa))).path("variacao").path("variacaoId").asLong();
+        long antiga = json(assertOk(post("/api/comandas/" + numero + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
+
+        assertOk(delete("/api/comandas/" + numero, caixa));
+        assertEquals(null, totalComanda(numero));
+        assertVendaDeComandaEncerrada(antiga, variacao);
+
+        long nova = json(assertOk(post("/api/comandas/" + numero + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
+        assertTrue(nova != antiga, "Reutilizar cartao gera outra venda");
+        String rota = "/api/comandas/" + numero;
+        assertTrue(delete(rota + "?vendaEsperada=" + antiga, caixa).getStatusCode().is4xxClientError());
+        assertTrue(put(rota + "/cliente", Map.of("cliente", "Nome antigo", "vendaEsperada", antiga), caixa).getStatusCode().is4xxClientError());
+        assertTrue(post(rota + "/cozinha?vendaEsperada=" + antiga, Map.of(), caixa).getStatusCode().is4xxClientError());
+        for (long esperada : new long[]{antiga, 0}) {
+            assertTrue(post(rota + "/lancar", Map.of("vendaEsperada", esperada,
+                    "itens", List.of(Map.of("variacaoId", variacao, "quantidade", "1"))), caixa).getStatusCode().is4xxClientError());
+        }
+        assertBig("0", totalComanda(numero));
+        assertTrue(json(assertOk(get(rota, caixa))).path("cliente").isNull());
+        assertOk(post("/api/vendas/" + nova + "/itens", Map.of("variacaoId", variacao, "quantidade", "1"), caixa));
+        assertBig("5", totalComanda(numero));
+        assertVendaDeComandaEncerrada(antiga, variacao);
+    }
+
+    @Test
+    void lancamentoConcorrenteComExclusaoVaziaNaoDeixaConsumoOrfao() throws Exception {
+        String sufixo = sufixoUnico();
+        String ean = ean13(sufixo + "7");
+        int numero = numerosDeComandaLivres(1000, 8999, 1);
+        assertOk(post("/api/produtos/revenda", revenda("Comanda concorrente " + sufixo, ean, ""), gerente));
+        long variacao = json(assertOk(get("/api/pdv/codigos/" + ean, caixa))).path("variacao").path("variacaoId").asLong();
+        long venda = json(assertOk(post("/api/comandas/" + numero + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
+        var prontos = new java.util.concurrent.CountDownLatch(2);
+        var inicio = new java.util.concurrent.CountDownLatch(1);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var excluir = pool.submit(() -> {
+                prontos.countDown();
+                if (!inicio.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw new IllegalStateException("Inicio nao liberado");
+                return delete("/api/comandas/" + numero, gerente);
+            });
+            var lancar = pool.submit(() -> {
+                prontos.countDown();
+                if (!inicio.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw new IllegalStateException("Inicio nao liberado");
+                return post("/api/vendas/" + venda + "/itens", Map.of("variacaoId", variacao, "quantidade", "1"), caixa);
+            });
+            assertTrue(prontos.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            inicio.countDown();
+            var exclusao = excluir.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            var lancamento = lancar.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            boolean excluida = exclusao.getStatusCode().is2xxSuccessful();
+            boolean lancado = lancamento.getStatusCode().is2xxSuccessful();
+            assertTrue(excluida != lancado, () -> exclusao.getStatusCode() + ": " + exclusao.getBody()
+                    + " / " + lancamento.getStatusCode() + ": " + lancamento.getBody());
+            if (excluida) {
+                assertTrue(lancamento.getStatusCode().is4xxClientError());
+                assertEquals(null, totalComanda(numero));
+                assertVendaDeComandaEncerrada(venda, variacao);
+            } else {
+                assertTrue(exclusao.getStatusCode().is4xxClientError());
+                assertBig("5", totalComanda(numero));
+                assertEquals("RASCUNHO", jdbc.queryForObject("select status from vendas where id = ?", String.class, venda));
+            }
+        } finally {
+            inicio.countDown();
+            pool.shutdownNow();
+        }
     }
 
     @Test
@@ -328,6 +620,111 @@ class PdvBalcaoApiIntegrationTest {
     }
 
     @Test
+    void listaDeComandasAgregadaMantemTotaisEDetalhes() throws Exception {
+        String sufixo = sufixoUnico();
+        String ean = ean13(sufixo + "9");
+        int inicio = numerosDeComandaLivres(1000, 8999, 12);
+        assertOk(post("/api/produtos/revenda", revenda("Agregacao " + sufixo, ean, ""), gerente));
+        long variacao = json(assertOk(get("/api/pdv/codigos/" + ean, caixa))).path("variacao").path("variacaoId").asLong();
+        for (int n = 0; n < 12; n++) {
+            long venda = json(assertOk(post("/api/comandas/" + (inicio+n) + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
+            if (n % 3 != 0) {
+                assertOk(post("/api/vendas/" + venda + "/itens", Map.of("variacaoId", variacao, "quantidade", String.valueOf(n)), caixa));
+            }
+        }
+        JsonNode lista = json(assertOk(get("/api/comandas", caixa)));
+        for (int n = 0; n < 12; n++) {
+            final int numero = inicio+n;
+            JsonNode resumo = java.util.stream.StreamSupport.stream(lista.spliterator(), false)
+                    .filter(c -> c.path("numero").asInt() == numero).findFirst().orElseThrow();
+            JsonNode detalhe = json(assertOk(get("/api/comandas/" + numero, caixa)));
+            assertEquals(detalhe.path("vendaId"), resumo.path("vendaId"));
+            assertEquals(0, detalhe.path("total").decimalValue().compareTo(resumo.path("total").decimalValue()));
+            assertEquals(0, detalhe.path("itens").decimalValue().compareTo(resumo.path("itens").decimalValue()));
+            assertBig(String.valueOf(n % 3 == 0 ? 0 : n * 5), resumo.path("total").decimalValue());
+        }
+    }
+
+    @Test
+    void pedidoMobileIdempotenteAbreUmaVezEReproduzReciboAposReutilizacao() throws Exception {
+        String sufixo = sufixoUnico();
+        String ean = ean13(sufixo + "2");
+        int numero = numerosDeComandaLivres(9000, 9899, 1);
+        assertOk(post("/api/produtos/revenda", revenda("Mobile idempotente " + sufixo, ean, ""), gerente));
+        long variacao = json(assertOk(get("/api/pdv/codigos/" + ean, caixa))).path("variacao").path("variacaoId").asLong();
+        String rota = "/api/comandas/" + numero + "/lancar";
+        String chave = "mobile-" + sufixo;
+        var corpo = Map.of("vendaEsperada", 0, "cliente", "Cliente original",
+                "itens", List.of(Map.of("variacaoId", variacao, "quantidade", "2")));
+        String recuperar = "/api/comandas/" + numero + "/recuperar-lancamento";
+        var observada = Map.of("vendaEsperada", 0);
+        String bloqueada = chave + "-bloqueada";
+        JsonNode cancelada = json(assertOk(postIdempotente(recuperar, observada, caixa, bloqueada)));
+        assertTrue(cancelada.path("cancelada").asBoolean());
+        assertEquals(cancelada, json(assertOk(postIdempotente(recuperar, observada, caixa, bloqueada))));
+        assertTrue(postIdempotente(rota, corpo, caixa, bloqueada).getStatusCode().is4xxClientError());
+        assertTrue(get("/api/comandas/" + numero, caixa).getStatusCode().is4xxClientError());
+        assertTrue(postIdempotente(recuperar, observada, gerente, bloqueada).getStatusCode().is4xxClientError());
+        var concorrentes = executarEmParalelo(
+                () -> postIdempotente(rota, corpo, caixa, chave),
+                () -> postIdempotente(rota, corpo, caixa, chave));
+        assertTrue(concorrentes.stream().anyMatch(r -> r.getStatusCode().is2xxSuccessful()));
+        assertTrue(concorrentes.stream().allMatch(r -> r.getStatusCode().is2xxSuccessful() || r.getStatusCode().is4xxClientError()));
+        JsonNode recibo = json(assertOk(postIdempotente(rota, corpo, caixa, chave)));
+        long venda = recibo.path("vendaId").asLong();
+        assertTrue(venda > 0);
+        assertEquals(numero, recibo.path("numero").asInt());
+        JsonNode recuperada = json(assertOk(postIdempotente(recuperar, observada, caixa, chave)));
+        assertTrue(recuperada.path("executada").asBoolean());
+        assertEquals(venda, recuperada.path("vendaId").asLong());
+        assertBig("10", totalComanda(numero));
+        assertTrue(postIdempotente(rota, corpo, gerente, chave).getStatusCode().is4xxClientError());
+        assertTrue(postIdempotente(rota, Map.of("vendaEsperada", 0, "cliente", "Outro",
+                "itens", corpo.get("itens")), caixa, chave).getStatusCode().is4xxClientError());
+        JsonNode detalhe = json(assertOk(get("/api/vendas/" + venda, caixa)));
+        long item = detalhe.path("itens").get(0).path("id").asLong();
+        assertOk(post("/api/comandas/" + numero + "/retirar", Map.of("motivo", "Teste de fechamento",
+                "itens", List.of(Map.of("itemId", item, "quantidade", "2"))), gerente));
+        long nova = json(assertOk(post("/api/comandas/" + numero + "/abrir", Map.of("cliente", "Novo cliente"), caixa))).path("vendaId").asLong();
+        assertTrue(venda != nova);
+        assertEquals(recibo, json(assertOk(postIdempotente(rota, corpo, caixa, chave))));
+        assertBig("0", totalComanda(numero));
+    }
+
+    @Test
+    void recuperacaoMobileConcorrenteComPrimeiroPedidoDecideUmaUnicaVez() throws Exception {
+        String sufixo = sufixoUnico();
+        String ean = ean13(sufixo + "3");
+        int numero = numerosDeComandaLivres(9000, 9899, 1);
+        assertOk(post("/api/produtos/revenda", revenda("Mobile concorrente " + sufixo, ean, ""), gerente));
+        long variacao = json(assertOk(get("/api/pdv/codigos/" + ean, caixa))).path("variacao").path("variacaoId").asLong();
+        String rota = "/api/comandas/" + numero + "/lancar";
+        String recuperar = "/api/comandas/" + numero + "/recuperar-lancamento";
+        String chave = "mobile-disputa-" + sufixo;
+        var corpo = Map.of("vendaEsperada", 0, "itens", List.of(Map.of("variacaoId", variacao, "quantidade", "1")));
+        var observada = Map.of("vendaEsperada", 0);
+        var respostas = executarEmParalelo(
+                () -> postIdempotente(rota, corpo, caixa, chave),
+                () -> postIdempotente(recuperar, observada, caixa, chave));
+        assertTrue(respostas.stream().anyMatch(r -> r.getStatusCode().is2xxSuccessful()));
+        assertTrue(respostas.stream().allMatch(r -> r.getStatusCode().is2xxSuccessful() || r.getStatusCode().is4xxClientError()));
+        JsonNode recibo = json(assertOk(postIdempotente(recuperar, observada, caixa, chave)));
+        assertTrue(recibo.path("executada").asBoolean() != recibo.path("cancelada").asBoolean());
+        if (recibo.path("executada").asBoolean()) {
+            assertBig("5", totalComanda(numero));
+            assertOk(postIdempotente(rota, corpo, caixa, chave));
+            assertBig("5", totalComanda(numero));
+        } else {
+            assertEquals(null, totalComanda(numero));
+            assertTrue(postIdempotente(rota, corpo, caixa, chave).getStatusCode().is4xxClientError());
+            assertEquals(null, totalComanda(numero));
+        }
+        assertEquals(recibo, json(assertOk(postIdempotente(recuperar, observada, caixa, chave))));
+        assertTrue(postIdempotente("/api/comandas/" + (numero+1) + "/recuperar-lancamento",
+                observada, caixa, chave).getStatusCode().is4xxClientError());
+    }
+
+    @Test
     void pedidoDoCelularAbreAComandaESomaNaMesmaLinha() throws Exception {
         String sufixo = sufixoUnico();
         String eanLata = ean13(sufixo + "5");
@@ -350,6 +747,12 @@ class PdvBalcaoApiIntegrationTest {
 
         assertTrue(post("/api/comandas/" + numero + "/lancar", Map.of("itens", List.of()), caixa)
                 .getStatusCode().is4xxClientError(), "Pedido vazio");
+        assertTrue(post("/api/comandas/" + numero + "/lancar", Map.of("itens", List.of(
+                Map.of("variacaoId", gelada, "quantidade", "1"),
+                Map.of("variacaoId", 0, "quantidade", "0"))), caixa).getStatusCode().is4xxClientError(),
+                "Pedido parcialmente invalido nao pode lançar uma parte");
+        assertTrue(post("/api/comandas/" + numero + "/lancar", Map.of("itens", List.of(
+                Map.of("variacaoId", gelada, "quantidade", "0.0000001"))), caixa).getStatusCode().is4xxClientError());
         assertBig("15", json(assertOk(get("/api/comandas/" + numero, caixa))).path("total").decimalValue());
         assertBig("15", totalComanda(numero));
     }
@@ -429,6 +832,45 @@ class PdvBalcaoApiIntegrationTest {
         long novaVenda = json(assertOk(post("/api/comandas/" + numero + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
         assertTrue(novaVenda != vendaId, "O mesmo cartão abre uma comanda nova");
         assertEquals(204, delete("/api/comandas/" + numero, caixa).getStatusCode().value(), "Comanda vazia se exclui");
+    }
+
+    @Test
+    void finalizacaoDeComandaNoServicoFechaCartaoERepeticaoNaoFechaNovoCliente() throws Exception {
+        String sufixo = sufixoUnico();
+        String ean = ean13(sufixo + "8");
+        int numero = numerosDeComandaLivres(1000, 8999, 1);
+        int numeroCaixa = numeroCaixaUnico();
+        JsonNode cadastro = json(assertOk(post("/api/produtos/revenda", revenda("Finalizacao atomica " + sufixo, ean, ""), gerente)));
+        int produto = cadastro.path("produtoId").asInt();
+        long variacao = json(assertOk(get("/api/pdv/codigos/" + ean, caixa))).path("variacao").path("variacaoId").asLong();
+        assertOk(post("/api/caixas/abrir", Map.of("numeroCaixa", numeroCaixa, "saldoInicial", 0), caixa));
+        long venda = json(assertOk(post("/api/comandas/" + numero + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
+        assertOk(post("/api/vendas/" + venda + "/itens", Map.of("variacaoId", variacao, "quantidade", "1"), caixa));
+
+        // Falha de pagamento não pode liberar o cartão nem baixar estoque.
+        var incompleto = List.of(new service.IntegracaoCaixaLegadoService.PagamentoInput(
+                model.FormaPagamento.PIX, new BigDecimal("1.00"), null, null));
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class, () ->
+                finalizacaoVendaService.finalizar(caixa, venda, "atomica-invalida-" + sufixo, numeroCaixa, incompleto));
+        assertBig("5", totalComanda(numero));
+        assertEquals(24, quantidadeNaTelaDeEstoque(produto));
+        assertEquals("RASCUNHO", jdbc.queryForObject("select status from vendas where id = ?", String.class, venda));
+
+        // Chama o serviço diretamente, sem passar pelo controller que antes fechava o cartão.
+        var pagamentos = List.of(new service.IntegracaoCaixaLegadoService.PagamentoInput(
+                model.FormaPagamento.PIX, new BigDecimal("5.00"), null, null));
+        String chave = "atomica-" + sufixo;
+        assertEquals(model.StatusVenda.FINALIZADA, finalizacaoVendaService.finalizar(caixa, venda, chave, numeroCaixa, pagamentos).getStatus());
+        assertEquals("FECHADA", jdbc.queryForObject("select status from comandas where venda_id = ?", String.class, venda));
+        assertEquals(null, totalComanda(numero));
+        assertEquals(23, quantidadeNaTelaDeEstoque(produto));
+
+        long nova = json(assertOk(post("/api/comandas/" + numero + "/abrir", Map.of("cliente", "Novo cliente"), caixa))).path("vendaId").asLong();
+        assertTrue(nova != venda);
+        assertEquals(model.StatusVenda.FINALIZADA, finalizacaoVendaService.finalizar(caixa, venda, chave, numeroCaixa, pagamentos).getStatus());
+        assertEquals("ABERTA", jdbc.queryForObject("select status from comandas where venda_id = ?", String.class, nova));
+        assertEquals(23, quantidadeNaTelaDeEstoque(produto), "Retry nao baixa estoque novamente");
+        assertEquals("Novo cliente", clienteNaLista(numero));
     }
 
     @Test

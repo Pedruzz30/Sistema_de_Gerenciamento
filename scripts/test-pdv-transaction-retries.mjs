@@ -29,8 +29,11 @@ const doc={
   querySelector:()=>({disabled:false}),
   addEventListener(){}
 };
+const storageApi=(map)=>({get length(){return map.size;},key:i=>[...map.keys()][i]??null,getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)});
+const storage=new Map();
 const ctx={
-  window:{StockOSPages:{}},
+  usuario:{ru:7},
+  window:{StockOSPages:{},localStorage:storageApi(storage),sessionStorage:storageApi(new Map())},
   document:doc,location:{pathname:'/caixas.html'},
   fetch:(...args)=>{requests.push(args);return strategy(...args);},
   setLoading(){},limparAlert(){},mostrarAlert:(...args)=>alerts.push(args),
@@ -51,6 +54,7 @@ await ctx.window.finalizarVendaPDV();
 assert.equal(attempts,2);
 assert.equal(requests[0][1].headers['Idempotency-Key'],requests[1][1].headers['Idempotency-Key'],
   'Retry of the same sale must send the same idempotency key');
+assert.equal(requests[0][1].body,requests[1][1].body,'Retry must use the identical payment body');
 assert.equal(ctx.window.__testPDV.getSale(),null,'Confirmed success can release cart');
 assert.equal(toasts.length,1);
 

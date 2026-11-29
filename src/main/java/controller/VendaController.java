@@ -190,6 +190,14 @@ public class VendaController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/{id}/recuperar-pagamento")
+    public ResponseEntity<FinalizacaoVendaService.RecuperacaoPagamento> recuperarPagamento(
+            @PathVariable long id,
+            @RequestHeader("Idempotency-Key") String chave,
+            @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {
+        return ResponseEntity.ok(finalizacaoService.recuperarPagamento(validarVenda(ruHeader), id, chave));
+    }
+
     /** Encaminha a confirmação da venda ao serviço que processa estoque, custos e pagamentos. */
     @PostMapping("/{id}/finalizar")
     public ResponseEntity<VendaResponse> finalizar(
@@ -208,8 +216,7 @@ public class VendaController {
                 request == null ? null : request.numeroCaixaLegado(),
                 request == null ? null : request.pagamentosInput()
         );
-        // Venda de comanda paga: o cartão fica livre para o próximo cliente.
-        if (comandaService != null) comandaService.fecharPorVenda(usuario, venda.getId());
+        // O cartão já foi liberado na transação de finalização da venda.
         // O que é da cozinha e ainda não tinha ido (venda de balcão com porção, por exemplo).
         if (cozinhaService != null) {
             try {

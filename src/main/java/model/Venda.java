@@ -157,6 +157,22 @@ public class Venda {
         this.finalizadaEm = LocalDateTime.now();
     }
 
+    /**
+     * Encerra o rascunho de uma comanda sem itens ativos, sem estorno financeiro.
+     * O serviço deve verificar os itens sob lock da venda antes de chamar.
+     */
+    public void cancelarRascunhoVazio(Long usuarioId, String motivo, LocalDateTime agora) {
+        exigirRascunho();
+        if (motivo == null || motivo.isBlank()) {
+            throw new IllegalArgumentException("Motivo do cancelamento e obrigatorio.");
+        }
+        Objects.requireNonNull(agora, "Data do cancelamento obrigatoria.");
+        this.status = StatusVenda.CANCELADA;
+        this.canceladaPor = usuarioId;
+        this.canceladaEm = agora;
+        this.motivoCancelamento = motivo.trim();
+    }
+
     public void cancelar(Long usuarioId, String motivo) {
     if (motivo == null || motivo.isBlank()) {
         throw new IllegalArgumentException(

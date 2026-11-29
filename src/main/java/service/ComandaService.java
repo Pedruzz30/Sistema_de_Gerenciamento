@@ -56,8 +56,13 @@ public class ComandaService {
     /** Manda para a cozinha o que é dela e ainda não foi (o caixa chama ao guardar a comanda). */
     @Transactional
     public boolean enviarCozinha(Usuario usuario, int numero) {
-        Comanda comanda = comandaRepository.buscarAbertaPorNumero(numero)
-                .orElseThrow(() -> new ErroNegocioException("COMANDA_NAO_ENCONTRADA", "Nao ha comanda aberta com o numero " + numero + "."));
+        return enviarCozinha(usuario, numero, null);
+    }
+
+    @Transactional
+    public boolean enviarCozinha(Usuario usuario, int numero, Long vendaEsperada) {
+        Comanda comanda = comandaObservada(numero, vendaEsperada);
+        travarRascunho(comanda.getVendaId());
         return cozinha != null && cozinha.enviar(usuario, comanda.getVendaId()).isPresent();
     }
 
@@ -103,6 +108,10 @@ public class ComandaService {
             }
             return comanda;
         }
+        return criarComanda(usuario, numero, nome);
+    }
+
+    private Comanda criarComanda(Usuario usuario, int numero, String nome) {
         Venda venda = vendaService.criarVenda(usuario, null, CanalVenda.SALAO, List.of());
         try {
             Comanda nova = new Comanda(numero, venda.getId(), usuario == null ? null : usuario.getRu(), LocalDateTime.now(clock));
@@ -120,8 +129,12 @@ public class ComandaService {
     /** Anota, corrige ou apaga (em branco) o nome do cliente de uma comanda aberta. */
     @Transactional
     public Comanda definirCliente(Usuario usuario, int numero, String cliente) {
-        Comanda comanda = comandaRepository.buscarAbertaPorNumero(numero)
-                .orElseThrow(() -> new ErroNegocioException("COMANDA_NAO_ENCONTRADA", "Nao ha comanda aberta com o numero " + numero + "."));
+        return definirCliente(usuario, numero, cliente, null);
+    }
+
+    @Transactional
+    public Comanda definirCliente(Usuario usuario, int numero, String cliente, Long vendaEsperada) {
+        Comanda comanda = comandaObservada(numero, vendaEsperada);
         String nome = Comanda.normalizarCliente(cliente);
         if (Objects.equals(nome, comanda.getCliente())) {
             return comanda;
@@ -130,6 +143,8 @@ public class ComandaService {
     }
 
     private Comanda trocarCliente(Usuario usuario, Comanda comanda, String nome) {
+        // O nome não pode ser gravado sobre uma comanda que acabou de ser paga/cancelada.
+        travarRascunho(comanda.getVendaId());
         String antes = comanda.getCliente();
         comanda.definirCliente(nome);
         Comanda salva = comandaRepository.salvar(comanda);
@@ -139,9 +154,26 @@ public class ComandaService {
         return salva;
     }
 
+    public record Identidade(int numero, long vendaId, String cliente) {}
+
+    /** Consulta leve, sem carregar itens ou calcular o total de todas as comandas. */
+    @Transactional(readOnly = true)
+    public Identidade identidade(int numero) {
+        Comanda.validarNumero(numero);
+        return comandaRepository.buscarAbertaPorNumero(numero)
+                .map(c -> new Identidade(numero, c.getVendaId(), c.getCliente()))
+                .orElseGet(() -> new Identidade(numero, 0L, null));
+    }
+
     @Transactional(readOnly = true)
     public List<Resumo> listarAbertas() {
-        return comandaRepository.listarAbertas().stream().map(comanda -> resumir(comanda)).toList();
+        List<Comanda> abertas = comandaRepository.listarAbertas();
+        var totais = itemRepository.totaisAtivosPorVendas(abertas.stream().map(Comanda::getVendaId).toList());
+        return abertas.stream().map(c -> {
+            var valores = totais.getOrDefault(c.getVendaId(), VendaItemRepository.Totais.ZERO);
+            return new Resumo(c.getNumero(), c.getVendaId(), c.getAbertaEm(),
+                    valores.quantidade().stripTrailingZeros(), valores.total().setScale(2, RoundingMode.HALF_UP), c.getCliente());
+        }).toList();
     }
 
     private Resumo resumir(Comanda comanda) {
@@ -170,18 +202,27 @@ public class ComandaService {
     /** Comanda aberta por engano. Com itens, é preciso tirar os itens antes. */
     @Transactional
     public void cancelarVazia(Usuario usuario, int numero) {
-        Comanda comanda = comandaRepository.buscarAbertaPorNumero(numero)
-                .orElseThrow(() -> new ErroNegocioException("COMANDA_NAO_ENCONTRADA", "Nao ha comanda aberta com o numero " + numero + "."));
-        if (!itemRepository.listarAtivosPorVenda(comanda.getVendaId()).isEmpty()) {
-            throw new ErroNegocioException("COMANDA_COM_ITENS", "A comanda " + numero + " tem itens. Tire os itens antes de excluir.");
-        }
-        comanda.cancelar(LocalDateTime.now(clock));
-        comandaRepository.salvar(comanda);
+        cancelarVazia(usuario, numero, null);
+    }
+
+    @Transactional
+    public void cancelarVazia(Usuario usuario, int numero, Long vendaEsperada) {
+        Comanda comanda = comandaObservada(numero, vendaEsperada);
+        // Mesmo lock usado por lançamento/finalização: uma conta vazia não pode
+        // desaparecer enquanto outro terminal adiciona itens.
+        Venda venda = travarRascunho(comanda.getVendaId());
+        cancelarComandaEVendaVazias(usuario, comanda, venda, "Comanda excluida vazia.");
         logRepository.salvar(new LogAcao(0, usuario == null ? null : usuario.getRu(), "COMANDA_CANCELADA",
                 "Comanda " + numero + " excluida vazia."));
     }
 
-    public record ItemTransferido(long itemId, BigDecimal quantidade) {}
+    public record ItemTransferido(long itemId, BigDecimal quantidade,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            BigDecimal quantidadeEsperada) {
+        public ItemTransferido(long itemId, BigDecimal quantidade) {
+            this(itemId, quantidade, null);
+        }
+    }
 
     public record Transferencia(int destino, long vendaDestinoId, int itensMovidos, boolean origemVazia,
                                 Integer comandaOrigemFechada) {}
@@ -193,13 +234,28 @@ public class ComandaService {
      */
     @Transactional
     public Transferencia transferir(Usuario usuario, int numeroDestino, long vendaOrigemId, List<ItemTransferido> itens) {
-        if (itens == null || itens.stream().noneMatch(i -> {
-            BigDecimal quantidade = i.quantidade();
-            return quantidade != null && quantidade.signum() > 0;
-        })) {
-            throw new ErroNegocioException("TRANSFERENCIA_VAZIA", "Escolha o que transferir.");
+        return transferir(usuario, numeroDestino, vendaOrigemId, itens, null);
+    }
+
+    @Transactional
+    public Transferencia transferir(Usuario usuario, int numeroDestino, long vendaOrigemId,
+                                    List<ItemTransferido> itens, Long vendaDestinoEsperada) {
+        validarItensOperacao(itens, ItemTransferido::itemId, ItemTransferido::quantidade,
+                "TRANSFERENCIA", "Escolha o que transferir.");
+        Comanda destino;
+        if (vendaDestinoEsperada == null) {
+            destino = abrirOuRetomar(usuario, numeroDestino);
+        } else {
+            var aberta = comandaRepository.buscarAbertaPorNumero(numeroDestino);
+            if (vendaDestinoEsperada == 0 && aberta.isEmpty()) {
+                Comanda.validarNumero(numeroDestino);
+                destino = criarComanda(usuario, numeroDestino, null);
+            } else if (aberta.isPresent() && aberta.get().getVendaId() == vendaDestinoEsperada) {
+                destino = aberta.get();
+            } else {
+                throw new ErroNegocioException("COMANDA_DESTINO_ALTERADA", "A comanda de destino mudou. Confira o cliente antes de transferir.");
+            }
         }
-        Comanda destino = abrirOuRetomar(usuario, numeroDestino);
         if (destino.getVendaId() == vendaOrigemId) {
             throw new ErroNegocioException("TRANSFERENCIA_MESMA_COMANDA", "Os itens já estão na comanda " + numeroDestino + ".");
         }
@@ -209,16 +265,15 @@ public class ComandaService {
         Venda a = travarRascunho(primeira);
         Venda b = travarRascunho(segunda);
         Venda vendaDestino = a.getId() == destino.getVendaId() ? a : b;
+        Venda vendaOrigem = a.getId() == vendaOrigemId ? a : b;
 
         int movidos = 0;
         for (ItemTransferido pedido : itens) {
             BigDecimal quantidade = pedido.quantidade();
-            if (quantidade == null || quantidade.signum() <= 0) {
-                continue;
-            }
             VendaItem item = itemRepository.buscarPorId(pedido.itemId())
                     .filter(i -> i.getVenda().getId() == vendaOrigemId && i.getStatus() == model.StatusVendaItem.ATIVO)
                     .orElseThrow(() -> new ErroNegocioException("ITEM_VENDA_NAO_ENCONTRADO", "Item não encontrado nesta conta."));
+            conferirQuantidadeObservada(pedido.quantidadeEsperada(), item);
             int comparacao = quantidade.compareTo(item.getQuantidade());
             if (comparacao > 0) {
                 throw new ErroNegocioException("TRANSFERENCIA_QUANTIDADE", "Só há " + item.getQuantidade().stripTrailingZeros().toPlainString()
@@ -234,10 +289,9 @@ public class ComandaService {
                     throw new ErroNegocioException("TRANSFERENCIA_ITEM_INTEIRO",
                             item.getNomeItemSnapshot() + " tem adicionais: transfira o item inteiro.");
                 }
-                long variacaoId = item.getVariacaoItemCardapio().getId();
-                vendaItemService.editarItemRascunho(usuario, vendaOrigemId, item.getId(), variacaoId,
-                        item.getQuantidade().subtract(quantidade), item.getObservacao(), null, List.of(), null, List.of());
-                VendaItem novo = vendaItemService.adicionarItem(usuario, vendaDestino.getId(), variacaoId, quantidade, item.getObservacao());
+                VendaItem novo = item.separarPara(vendaDestino, quantidade);
+                itemRepository.salvar(item);
+                novo = itemRepository.salvar(novo);
                 if (cozinha != null) cozinha.moverEnviado(item.getId(), novo.getId(), quantidade);
             }
             movidos++;
@@ -248,8 +302,7 @@ public class ComandaService {
         if (origemVazia) {
             Optional<Comanda> origem = comandaRepository.buscarPorVendaId(vendaOrigemId).filter(comanda -> comanda.isAberta());
             if (origem.isPresent()) {
-                origem.get().cancelar(LocalDateTime.now(clock));
-                comandaRepository.salvar(origem.get());
+                cancelarComandaEVendaVazias(usuario, origem.get(), vendaOrigem, "Comanda juntada por transferencia.");
                 fechada = origem.get().getNumero();
             }
         }
@@ -303,17 +356,14 @@ public class ComandaService {
     /** Igual, anotando o nome do cliente (o celular manda quando a comanda é nova). */
     @Transactional
     public Detalhe lancar(Usuario usuario, int numero, List<ItemLancado> itens, String cliente) {
-        List<ItemLancado> validos = itens == null ? List.of()
-                : itens.stream().filter(i -> {
-                    if (i == null) {
-                        return false;
-                    }
-                    BigDecimal quantidade = i.quantidade();
-                    return quantidade != null && quantidade.signum() > 0;
-                }).toList();
-        if (validos.isEmpty()) {
-            throw new ErroNegocioException("LANCAMENTO_VAZIO", "Escolha o que lançar.");
-        }
+        return lancar(usuario, numero, itens, cliente, null);
+    }
+
+    @Transactional
+    public Detalhe lancar(Usuario usuario, int numero, List<ItemLancado> itens, String cliente, Long vendaEsperada) {
+        validarItensOperacao(itens, ItemLancado::variacaoId, ItemLancado::quantidade,
+                "LANCAMENTO", "Escolha o que lançar.");
+        List<ItemLancado> validos = itens;
         if (validos.size() > 50 || validos.stream().anyMatch(i -> i.quantidade().compareTo(BigDecimal.valueOf(999)) > 0)) {
             throw new ErroNegocioException("LANCAMENTO_GRANDE", "Pedido grande demais para um lançamento só.");
         }
@@ -321,7 +371,22 @@ public class ComandaService {
             throw new IllegalStateException("Lancamento indisponivel.");
         }
         Comanda.normalizarCliente(cliente); // nome inválido recusa antes de lançar qualquer coisa
-        Comanda comanda = abrirOuRetomar(usuario, numero, cliente);
+        Comanda comanda;
+        if (vendaEsperada == null) {
+            comanda = abrirOuRetomar(usuario, numero, cliente);
+        } else if (vendaEsperada == 0) {
+            Comanda.validarNumero(numero);
+            if (comandaRepository.buscarAbertaPorNumero(numero).isPresent()) {
+                throw new ErroNegocioException("COMANDA_ALTERADA", "O cartao ja foi aberto. Confira a comanda novamente.");
+            }
+            comanda = criarComanda(usuario, numero, Comanda.normalizarCliente(cliente));
+        } else {
+            comanda = comandaObservada(numero, vendaEsperada);
+            String nome = Comanda.normalizarCliente(cliente);
+            if (nome != null && !Objects.equals(nome, comanda.getCliente())) {
+                comanda = trocarCliente(usuario, comanda, nome);
+            }
+        }
         long vendaId = comanda.getVendaId();
         travarRascunho(vendaId);
         StringBuilder descricao = new StringBuilder();
@@ -352,11 +417,20 @@ public class ComandaService {
         }
         logRepository.salvar(new LogAcao(0, usuario == null ? null : usuario.getRu(), "COMANDA_ITENS_LANCADOS",
                 "Comanda " + numero + ": " + descricao + " (por " + nomeDe(usuario) + ")."));
-        if (cozinha != null) cozinha.enviar(usuario, vendaId);
+        if (cozinha != null) {
+            itemRepository.flush();
+            cozinha.enviar(usuario, vendaId);
+        }
         return detalhar(comanda);
     }
 
-    public record ItemRetirado(long itemId, BigDecimal quantidade) {}
+    public record ItemRetirado(long itemId, BigDecimal quantidade,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+            BigDecimal quantidadeEsperada) {
+        public ItemRetirado(long itemId, BigDecimal quantidade) {
+            this(itemId, quantidade, null);
+        }
+    }
 
     public record Retirada(int numero, int itensRetirados, BigDecimal valor, boolean comandaFechada) {}
 
@@ -367,6 +441,12 @@ public class ComandaService {
      */
     @Transactional
     public Retirada retirar(Usuario operador, Usuario autorizador, int numero, List<ItemRetirado> itens, String motivo) {
+        return retirar(operador, autorizador, numero, itens, motivo, null);
+    }
+
+    @Transactional
+    public Retirada retirar(Usuario operador, Usuario autorizador, int numero, List<ItemRetirado> itens,
+                            String motivo, Long vendaEsperadaId) {
         Usuario responsavel = responsavelRetirada(operador, autorizador);
         String motivoLimpo = motivo == null ? "" : motivo.trim().replaceAll("\\s+", " ");
         if (motivoLimpo.length() < 3) {
@@ -375,16 +455,15 @@ public class ComandaService {
         if (motivoLimpo.length() > 200) {
             motivoLimpo = motivoLimpo.substring(0, 200);
         }
-        if (itens == null || itens.stream().noneMatch(i -> {
-            BigDecimal quantidade = i.quantidade();
-            return quantidade != null && quantidade.signum() > 0;
-        })) {
-            throw new ErroNegocioException("RETIRADA_VAZIA", "Escolha o que tirar.");
-        }
+        validarItensOperacao(itens, ItemRetirado::itemId, ItemRetirado::quantidade,
+                "RETIRADA", "Escolha o que tirar.");
         Comanda comanda = comandaRepository.buscarAbertaPorNumero(numero)
                 .orElseThrow(() -> new ErroNegocioException("COMANDA_NAO_ENCONTRADA", "Nao ha comanda aberta com o numero " + numero + "."));
         long vendaId = comanda.getVendaId();
-        travarRascunho(vendaId);
+        if (vendaEsperadaId != null && vendaEsperadaId != vendaId) {
+            throw new ErroNegocioException("COMANDA_ALTERADA", "A comanda pertence a outra venda. Atualize antes de retirar.");
+        }
+        Venda venda = travarRascunho(vendaId);
         if (vendaItemService == null) {
             throw new IllegalStateException("Retirada de itens indisponivel.");
         }
@@ -394,12 +473,10 @@ public class ComandaService {
         StringBuilder descricao = new StringBuilder();
         for (ItemRetirado pedido : itens) {
             BigDecimal quantidade = pedido.quantidade();
-            if (quantidade == null || quantidade.signum() <= 0) {
-                continue;
-            }
             VendaItem item = itemRepository.buscarPorId(pedido.itemId())
                     .filter(i -> i.getVenda().getId() == vendaId && i.getStatus() == model.StatusVendaItem.ATIVO)
                     .orElseThrow(() -> new ErroNegocioException("ITEM_VENDA_NAO_ENCONTRADO", "Item não encontrado nesta comanda."));
+            conferirQuantidadeObservada(pedido.quantidadeEsperada(), item);
             int comparacao = quantidade.compareTo(item.getQuantidade());
             if (comparacao > 0) {
                 throw new ErroNegocioException("RETIRADA_QUANTIDADE", "Só há " + item.getQuantidade().stripTrailingZeros().toPlainString()
@@ -417,8 +494,8 @@ public class ComandaService {
                     throw new ErroNegocioException("RETIRADA_ITEM_INTEIRO",
                             nome + " tem adicionais: tire o item inteiro.");
                 }
-                vendaItemService.editarItemRascunho(operador, vendaId, item.getId(), item.getVariacaoItemCardapio().getId(),
-                        item.getQuantidade().subtract(quantidade), item.getObservacao(), null, List.of(), null, List.of());
+                item.reduzirQuantidadeRascunhoSemReprecificar(quantidade);
+                itemRepository.salvar(item);
             }
             valor = valor.add(parte);
             retirados++;
@@ -426,11 +503,14 @@ public class ComandaService {
             descricao.append(quantidade.stripTrailingZeros().toPlainString()).append(" x ").append(nome);
         }
 
-        if (cozinha != null) cozinha.cancelarExcedente(operador, vendaId);
+        if (cozinha != null) {
+            // A cozinha consulta via JDBC; precisa enxergar reduções e remoções ainda pendentes no JPA.
+            itemRepository.flush();
+            cozinha.cancelarExcedente(operador, vendaId);
+        }
         boolean vazia = itemRepository.listarAtivosPorVenda(vendaId).isEmpty();
         if (vazia) {
-            comanda.cancelar(LocalDateTime.now(clock));
-            comandaRepository.salvar(comanda);
+            cancelarComandaEVendaVazias(responsavel, comanda, venda, "Comanda encerrada apos retirada dos itens.");
         }
         String quem = responsavel == operador
                 ? nomeDe(operador)
@@ -494,6 +574,62 @@ public class ComandaService {
         return (abertas.size() == 1 ? "A comanda " + numeros + " está aberta" : "As comandas " + numeros + " estão abertas")
                 + ", somando R$ " + total.setScale(2, RoundingMode.HALF_UP).toPlainString().replace('.', ',')
                 + ". Receba antes de encerrar, ou confirme que elas ficam abertas.";
+    }
+
+    /** Exige a venda bloqueada na transação corrente; nunca cancela conta com consumo. */
+    private void cancelarComandaEVendaVazias(Usuario usuario, Comanda comanda, Venda venda, String motivo) {
+        if (comanda.getVendaId() != venda.getId() || !comanda.isAberta()) {
+            throw new ErroNegocioException("COMANDA_NAO_ENCONTRADA", "A comanda nao esta mais aberta.");
+        }
+        if (!itemRepository.listarAtivosPorVenda(venda.getId()).isEmpty()) {
+            throw new ErroNegocioException("COMANDA_COM_ITENS", "A comanda " + comanda.getNumero() + " tem itens. Tire os itens antes de excluir.");
+        }
+        LocalDateTime agora = LocalDateTime.now(clock);
+        venda.cancelarRascunhoVazio(usuario == null ? null : usuario.getRu(), motivo, agora);
+        vendaRepository.salvar(venda);
+        comanda.cancelar(agora);
+        comandaRepository.salvar(comanda);
+    }
+
+    /** Valida todo o pedido antes de abrir, bloquear ou alterar qualquer conta. */
+    /** A selecao de um terminal desatualizado nao pode alterar a conta de novo. */
+    private static void conferirQuantidadeObservada(BigDecimal esperada, VendaItem item) {
+        if (esperada != null && esperada.compareTo(item.getQuantidade()) != 0) {
+            throw new ErroNegocioException("COMANDA_ITEM_ALTERADO",
+                    "A quantidade de " + item.getNomeItemSnapshot() + " mudou em outro terminal. Confira o pedido novamente.");
+        }
+    }
+
+    private static <T> void validarItensOperacao(List<T> itens,
+                                               java.util.function.ToLongFunction<T> id,
+                                               java.util.function.Function<T, BigDecimal> quantidade,
+                                               String operacao, String mensagemVazia) {
+        if (itens == null || itens.isEmpty()) {
+            throw new ErroNegocioException(operacao + "_VAZIA", mensagemVazia);
+        }
+        java.util.Set<Long> vistos = new java.util.HashSet<>();
+        for (T item : itens) {
+            if (item == null || id.applyAsLong(item) <= 0) {
+                throw new ErroNegocioException(operacao + "_ITEM_INVALIDO", "Informe um item valido.");
+            }
+            BigDecimal q = quantidade.apply(item);
+            if (q == null || q.signum() <= 0
+                    || q.stripTrailingZeros().scale() > VendaItem.ESCALA_QUANTIDADE) {
+                throw new ErroNegocioException(operacao + "_QUANTIDADE", "Quantidade invalida: use um valor positivo com ate seis casas decimais.");
+            }
+            if (!vistos.add(id.applyAsLong(item))) {
+                throw new ErroNegocioException(operacao + "_ITEM_DUPLICADO", "Informe cada item apenas uma vez.");
+            }
+        }
+    }
+
+    private Comanda comandaObservada(int numero, Long vendaEsperada) {
+        Comanda comanda = comandaRepository.buscarAbertaPorNumero(numero)
+                .orElseThrow(() -> new ErroNegocioException("COMANDA_NAO_ENCONTRADA", "Nao ha comanda aberta com o numero " + numero + "."));
+        if (vendaEsperada != null && vendaEsperada != comanda.getVendaId()) {
+            throw new ErroNegocioException("COMANDA_ALTERADA", "O cartao pertence a outra venda. Confira a comanda novamente.");
+        }
+        return comanda;
     }
 
     private Venda travarRascunho(long vendaId) {
