@@ -1370,16 +1370,22 @@ try {
         await esperarTexto(cel, '#aviso', 'Resultado não confirmado');
         assert.ok(chaveOriginal);
         await cel.reload();
-        await esperarTexto(cel, '#btn-lancar', 'Reenviar mesmo pedido');
+        await esperarTexto(cel, '#btn-lancar', 'Conferir pedido pendente');
+        const referencia = await cel.evaluate(() => {
+          const k=Object.keys(localStorage).find(k=>k.startsWith('stockos.mobile.pedido.v2.'));
+          return JSON.parse(localStorage.getItem(k));
+        });
+        assert.deepEqual(Object.keys(referencia).sort(),['ru','numero','chave','vendaEsperada','quantos'].sort());
+        assert.equal(referencia.chave,chaveOriginal);
         assert.equal(await cel.locator('#cliente-comanda').isEnabled(), false);
       } finally {
         await cel.unroute(rotaPedido, perderPedido);
       }
-      const repeticao = cel.waitForRequest(r => r.url().endsWith('/api/comandas/11/lancar') && r.method()==='POST');
+      const repeticao = cel.waitForRequest(r => r.url().endsWith('/api/comandas/11/recuperar-lancamento') && r.method()==='POST');
       await cel.click('#btn-lancar');
       const reenviada = await repeticao;
       assert.equal(reenviada.headers()['idempotency-key'], chaveOriginal);
-      assert.equal(reenviada.postData(), corpoOriginal);
+      assert.deepEqual(JSON.parse(reenviada.postData()),{vendaEsperada:JSON.parse(corpoOriginal).vendaEsperada});
       await esperarTexto(cel, '#aviso', '3 itens lançados na comanda 11');
       await esperarTexto(cel, '#comanda-total', reais(9 + precoGelo));
       // Mais uma Skol depois: soma na mesma linha.

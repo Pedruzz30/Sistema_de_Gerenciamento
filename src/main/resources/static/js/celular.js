@@ -256,99 +256,131 @@ function renderPedido() {
   for (const id of ['cliente-comanda','busca','btn-voltar']) $(id).disabled = bloqueado;
   for (const id of ['teclas','resultados','pedido']) $(id).inert = bloqueado;
   $('btn-lancar').disabled = enviandoPedido || (!tentativaPedido && quantos === 0);
-  $('btn-lancar').textContent = enviandoPedido ? 'Confirmando…' : tentativaPedido ? 'Reenviar mesmo pedido' :
+  $('btn-lancar').textContent = enviandoPedido ? 'Confirmando…' : tentativaPedido ? 'Conferir pedido pendente' :
     quantos ? `Lançar ${quantos} ${quantos === 1 ? 'item' : 'itens'} · ${moeda(valor)}` : 'Lançar na comanda';
   $('pedido-pendente').hidden = !tentativaPedido;
 }
 
-// Guarda o corpo imutável para reenvio explícito. Não contém PIN nem senha.
-function chavePedidoPendente() { return 'stockos.mobile.pedido.v1.' + atendente.ru; }
-function lerPedidoPendente() {
-  const raw=window.localStorage.getItem(chavePedidoPendente());
-  if(!raw)return null;
-  const t=JSON.parse(raw);
-  if(!t||t.ru!==atendente.ru||!Number.isSafeInteger(t.numero)||t.numero<1||t.numero>9999
-      ||typeof t.chave!=='string'||!t.chave||t.chave.length>120||typeof t.corpo!=='string'
+// Persiste somente a referência: nenhum produto, nome de cliente ou PIN.
+function chavePedidoPendente() { return 'stockos.mobile.pedido.v2.' + atendente.ru + '.'; }
+function validarReferenciaPedido(t) {
+  if(!t||Number(t.ru)!==Number(atendente.ru)||!Number.isSafeInteger(t.numero)||t.numero<1||t.numero>9999
+      ||typeof t.chave!=='string'||!t.chave||t.chave.length>120
+      ||!Number.isSafeInteger(t.vendaEsperada)||t.vendaEsperada<0
       ||!Number.isSafeInteger(t.quantos)||t.quantos<=0)throw Error('Registro local de pedido inválido.');
-  const corpo=JSON.parse(t.corpo);
-  if(!Array.isArray(corpo.itens)||!corpo.itens.length||!Number.isSafeInteger(corpo.vendaEsperada)||corpo.vendaEsperada<0)throw Error('Pedido local inválido.');
   return t;
+}
+function lerPedidoPendente() {
+  const storage=window.localStorage, prefixo=chavePedidoPendente();
+  // Migra o formato anterior, descartando o corpo que continha o nome e os itens.
+  const antiga='stockos.mobile.pedido.v1.'+atendente.ru;
+  const legado=storage.getItem(antiga);
+  if(legado){
+    const v=JSON.parse(legado);
+    const t=validarReferenciaPedido({ru:v.ru,numero:v.numero,chave:v.chave,quantos:v.quantos,
+      vendaEsperada:JSON.parse(v.corpo).vendaEsperada});
+    if(!storage.getItem(prefixo+t.chave))storage.setItem(prefixo+t.chave,JSON.stringify(t));
+    storage.removeItem(antiga);
+  }
+  const chaves=[];
+  for(let i=0;i<storage.length;i++){const k=storage.key(i);if(k?.startsWith(prefixo))chaves.push(k);}
+  for(const k of chaves.sort()){
+    const raw=storage.getItem(k);
+    if(!raw)continue;
+    const t=validarReferenciaPedido(JSON.parse(raw));
+    if(k!==prefixo+t.chave)throw Error('Identidade da tentativa inválida.');
+    return t;
+  }
+  return null;
+}
+function limparPedidoPendente(t) {
+  window.localStorage.removeItem(chavePedidoPendente()+t.chave);
 }
 function restaurarPedidoPendente() {
   try {
     const t=lerPedidoPendente();
     if(!t)return false;
     tentativaPedido=t;
-    const corpo=JSON.parse(t.corpo);
-    comanda={numero:t.numero,vendaId:corpo.vendaEsperada,cliente:corpo.cliente,total:0,itens:0,linhas:[]};
-    pedido=corpo.itens.map(i=>{
-      const v=cardapio.find(p=>Number(p.variacaoId)===Number(i.variacaoId));
-      return {...i,nome:v?.itemNome||'Produto '+i.variacaoId,variacao:v?.variacaoNome||'',preco:Number(v?.precoVenda||0)};
-    });
+    comanda={numero:t.numero,vendaId:t.vendaEsperada,total:0,itens:0,linhas:[]};
+    pedido=[];
     mostrarTela('comanda');
     renderComanda();
-    aviso('Pedido anterior sem confirmação. Reenvie o mesmo pedido para conferir ou concluir o lançamento.', 'erro');
+    aviso('Pedido anterior sem confirmação. Confira no servidor; se não tiver sido registrado, a tentativa será bloqueada.', 'erro');
     return true;
   } catch (erro) {
     aviso('Não foi possível recuperar o pedido local. Confira a conta com o caixa antes de lançar novamente.', 'erro');
     return false;
   }
 }
-
+async function mostrarResultadoPedido(t,recibo,cancelada) {
+  let atual=null;
+  try { atual=await api('/api/comandas/'+t.numero); }
+  catch(erro){if(erro.codigo!=='COMANDA_NAO_ENCONTRADA')throw erro;}
+  limparPedidoPendente(t);
+  tentativaPedido=null;
+  pedido=[];
+  $('busca').value='';
+  if(atual && Number(atual.vendaId)===Number(recibo.vendaId) && Number(recibo.vendaId)>0){
+    comanda=atual;
+    renderComanda();
+  }else{
+    comanda=null;
+    mostrarTela('comandas');
+    await carregarComandas();
+  }
+  if(cancelada)aviso('Tentativa anterior bloqueada. Nenhum item foi lançado por ela. Confira a comanda e monte o pedido novamente, se necessário.','info');
+  else if(comanda)aviso(`${t.quantos} ${t.quantos===1?'item lançado':'itens lançados'} na comanda ${t.numero}.`,'ok');
+  else aviso('Pedido anterior confirmado. O cartão original já foi encerrado ou reutilizado.','ok');
+  restaurarPedidoPendente();
+}
 async function lancar() {
   if (enviandoPedido || !atendente || (!tentativaPedido && (!pedido.length || !comanda))) return;
   enviandoPedido=true;
   renderPedido();
-  const repeticao=!!tentativaPedido;
+  const recuperacao=!!tentativaPedido;
   let respostaRecebida=false;
   try {
-    if (!tentativaPedido) {
-      const reservar=()=>{
-        if(lerPedidoPendente())return null;
-        const chave='mobile-'+(window.crypto?.randomUUID?.() || Array.from(window.crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,'0')).join(''));
-        const corpo=JSON.stringify({itens:pedido.map(p=>({variacaoId:p.variacaoId,quantidade:p.quantidade})),
-          cliente:$('cliente-comanda').value.trim(),vendaEsperada:comanda.nova?0:comanda.vendaId});
-        const t={ru:atendente.ru,numero:comanda.numero,chave,corpo,quantos:pedido.reduce((s,p)=>s+p.quantidade,0)};
-        window.localStorage.setItem(chavePedidoPendente(),JSON.stringify(t));
-        return t;
-      };
-      tentativaPedido=window.navigator?.locks?.request
-        ?await window.navigator.locks.request(chavePedidoPendente(),reservar):reservar();
-      if(!tentativaPedido){restaurarPedidoPendente();return;}
+    if (recuperacao) {
+      const t=tentativaPedido;
+      const r=await api('/api/comandas/'+t.numero+'/recuperar-lancamento',{
+        method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':t.chave},
+        body:JSON.stringify({vendaEsperada:t.vendaEsperada})
+      });
+      if(Number(r?.numero)!==t.numero||typeof r.executada!=='boolean'||typeof r.cancelada!=='boolean'
+          ||r.executada===r.cancelada||!Number.isSafeInteger(r.vendaId)
+          ||(r.executada?(r.vendaId<=0||(t.vendaEsperada>0&&r.vendaId!==t.vendaEsperada)):r.vendaId!==t.vendaEsperada))throw Error('Recibo de recuperação inválido.');
+      await mostrarResultadoPedido(t,r,r.cancelada);
+      return;
     }
+    // O corpo só permanece em memória durante o primeiro envio.
+    const corpo=JSON.stringify({itens:pedido.map(p=>({variacaoId:p.variacaoId,quantidade:p.quantidade})),
+      cliente:$('cliente-comanda').value.trim(),vendaEsperada:comanda.nova?0:comanda.vendaId});
+    const reservar=()=>{
+      if(lerPedidoPendente())return null;
+      const chave='mobile-'+(window.crypto?.randomUUID?.() || Array.from(window.crypto.getRandomValues(new Uint8Array(16)), b=>b.toString(16).padStart(2,'0')).join(''));
+      const t=validarReferenciaPedido({ru:atendente.ru,numero:comanda.numero,chave,
+        vendaEsperada:comanda.nova?0:comanda.vendaId,quantos:pedido.reduce((s,p)=>s+p.quantidade,0)});
+      window.localStorage.setItem(chavePedidoPendente()+t.chave,JSON.stringify(t));
+      return t;
+    };
+    tentativaPedido=window.navigator?.locks?.request
+      ?await window.navigator.locks.request(chavePedidoPendente(),reservar):reservar();
+    if(!tentativaPedido){restaurarPedidoPendente();return;}
     const t=tentativaPedido;
     const recibo=await api('/api/comandas/'+t.numero+'/lancar',{
-      method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':t.chave},body:t.corpo
+      method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':t.chave},body:corpo
     });
     respostaRecebida=true;
-    if(Number(recibo?.numero)!==t.numero||!Number.isSafeInteger(Number(recibo?.vendaId))||Number(recibo.vendaId)<=0)throw Error('Recibo de pedido inválido.');
-    // O recibo é da venda original; o cartão pode já ter sido pago ou reutilizado.
-    let atual=null;
-    try { atual=await api('/api/comandas/'+t.numero); }
-    catch(erro){if(erro.codigo!=='COMANDA_NAO_ENCONTRADA')throw erro;}
-    if(lerPedidoPendente()?.chave===t.chave)window.localStorage.removeItem(chavePedidoPendente());
-    tentativaPedido=null;
-    pedido=[];
-    $('busca').value='';
-    if(atual && Number(atual.vendaId)===Number(recibo.vendaId)){
-      comanda=atual;
-      renderComanda();
-      aviso(`${t.quantos} ${t.quantos===1?'item lançado':'itens lançados'} na comanda ${t.numero}.`,'ok');
-    }else{
-      comanda=null;
-      mostrarTela('comandas');
-      await carregarComandas();
-      aviso('Pedido anterior confirmado. O cartão original já foi encerrado ou reutilizado.','ok');
-    }
+    if(Number(recibo?.numero)!==t.numero||!Number.isSafeInteger(recibo?.vendaId)||recibo.vendaId<=0
+        ||(t.vendaEsperada>0&&recibo.vendaId!==t.vendaEsperada))throw Error('Recibo de pedido inválido.');
+    await mostrarResultadoPedido(t,recibo,false);
   } catch(erro) {
-    // Uma recusa inicial e definitiva permite corrigir o pedido. Resposta incerta
-    // ou recusa de uma repetição não prova que a tentativa anterior falhou.
-    if(tentativaPedido && !repeticao && !respostaRecebida && erro.status>=400 && erro.status<500 && ![401,408,409,425,429].includes(erro.status)){
-      if(lerPedidoPendente()?.chave===tentativaPedido.chave)window.localStorage.removeItem(chavePedidoPendente());
+    if(tentativaPedido && !recuperacao && !respostaRecebida && erro.status>=400 && erro.status<500 && ![401,408,409,425,429].includes(erro.status)){
+      limparPedidoPendente(tentativaPedido);
       tentativaPedido=null;
     }
     if(erro.status!==401)aviso(tentativaPedido
-      ?(respostaRecebida?'Recebemos a resposta do pedido, mas não conseguimos conferir a conta. ':'Resultado não confirmado. ')+'Reenvie o mesmo pedido, sem lançar novamente os produtos. '+erro.message
+      ?'Resultado não confirmado. Confira o pedido pendente sem lançar novamente os produtos. '+erro.message
       :erro.message,'erro');
   } finally {
     enviandoPedido=false;
