@@ -142,3 +142,29 @@ await testarRecuperacao(false,false);
 await testarRecuperacao(true,true,'finalizar');
 await testarRecuperacao(false,false,'finalizar');
 console.log('PASS recuperação após recarga: identidade, operador original, cancelamento seguro e comanda encerrada.');
+
+async function testarReservaEntreAbas() {
+  const local=new Map(), sessionA=new Map(), sessionB=new Map();
+  let fila=Promise.resolve();
+  const locks={request:(nome,fn)=>{const trabalho=fila.then(fn);fila=trabalho.catch(()=>{});return trabalho;}};
+  const criarAba=(sessao)=>new Function('window','usuario',[
+    "let pdvNumeroCaixa=3;",
+    ...['chavePendenciaComandaPDV','validarPendenciaComandaPDV','lerPendenciaComandaPDV','registrarPendenciaComandaPDV','limparPendenciaComandaPDV','gerarIdempotencyKeyPDV'].map(get),
+    'return {registrar:registrarPendenciaComandaPDV,ler:lerPendenciaComandaPDV,limpar:limparPendenciaComandaPDV};'
+  ].join('\n'))({localStorage:storageApi(local),sessionStorage:storageApi(sessao),navigator:{locks}},{ru:7});
+  const abaA=criarAba(sessionA),abaB=criarAba(sessionB);
+  const tentativas=await Promise.allSettled([abaA.registrar('finalizar',91,7),abaB.registrar('retirar',92,8)]);
+  assert.equal(tentativas.filter(x=>x.status==='fulfilled').length,1);
+  assert.equal(local.size,1);
+  const chave=tentativas.find(x=>x.status==='fulfilled').value;
+  assert.equal(abaB.ler().chave,chave);
+  abaB.limpar('chave-incorreta');
+  assert.equal(abaA.ler().chave,chave);
+  abaB.limpar(chave);assert.equal(abaA.ler(),null);
+  const antiga={tipo:'transferir',vendaOrigemId:93,numeroOrigem:9,operadorRu:7,chave:'legado'};
+  sessionA.set('stockos.pdv.comanda-pendente.v1.3',JSON.stringify(antiga));
+  assert.deepEqual(abaA.ler(),antiga);assert.equal(sessionA.size,0);
+  assert.deepEqual(abaB.ler(),antiga);abaB.limpar(antiga.chave);assert.equal(local.size,0);
+}
+await testarReservaEntreAbas();
+console.log('PASS persistência entre abas: reserva serializada, remoção por chave e migração da sessão.');

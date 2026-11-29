@@ -1815,40 +1815,48 @@ try {
   }
   await dono.setViewportSize({width:1366,height:650});
 
-  await passo(dono, 'PDV: recuperar pagamento com resposta perdida apos recarga', async () => {
-    await dono.goto(`${BASE}/caixas.html`);
-    await botoesLigados(dono);
-    await cardDoCaixa(dono, 3).locator('button:has-text("PDV")').click();
-    await dono.waitForSelector('#modal-pdv.open');
-    await dono.waitForFunction(() => document.activeElement?.id === 'pdv-leitura');
-    await bipar(dono, 'c91');
-    await esperarTexto(dono, '#pdv-comanda-label', 'Comanda 91');
-    await bipar(dono, EAN_LATA);
-    await esperarTexto(dono, '#pdv-total', 'R$ 4,50');
-    await dono.keyboard.press('F10');
-    await dono.waitForSelector('#pdv-pagamento:not([hidden])');
-    await dono.keyboard.press('F6');
-    await dono.waitForSelector('[data-forma-pdv="PIX"].pdv-forma--ativa');
-    let vendaId, status;
-    const rota = '**/api/vendas/*/finalizar';
-    const perderResposta = async route => {
-      vendaId = Number(new URL(route.request().url()).pathname.split('/')[3]);
-      const resposta = await route.fetch();
-      status = resposta.status();
-      await route.abort('failed');
-    };
-    await dono.route(rota, perderResposta);
+  await passo(dono, 'PDV: recuperar pagamento com resposta perdida apos fechar a aba', async () => {
+    const terminal = await dono.context().newPage();
+    terminal.setDefaultTimeout(15000);
+    terminal.on('pageerror', erro => errosDePagina.push(`${terminal.url()}: ${erro.message}`));
+    let vendaId;
     try {
-      await dono.keyboard.press('Enter');
-      await esperarTexto(dono, '#alert-pdv', 'A resposta da venda não foi confirmada');
-      assert.equal(status,200,'A venda precisa estar registrada no servidor antes da perda da resposta');
-      assert.ok(vendaId > 0);
+      await terminal.goto(`${BASE}/caixas.html`);
+      await botoesLigados(terminal);
+      await cardDoCaixa(terminal, 3).locator('button:has-text("PDV")').click();
+      await terminal.waitForSelector('#modal-pdv.open');
+      await terminal.waitForFunction(() => document.activeElement?.id === 'pdv-leitura');
+      await bipar(terminal, 'c91');
+      await esperarTexto(terminal, '#pdv-comanda-label', 'Comanda 91');
+      await bipar(terminal, EAN_LATA);
+      await esperarTexto(terminal, '#pdv-total', 'R$ 4,50');
+      await terminal.keyboard.press('F10');
+      await terminal.waitForSelector('#pdv-pagamento:not([hidden])');
+      await terminal.keyboard.press('F6');
+      await terminal.waitForSelector('[data-forma-pdv="PIX"].pdv-forma--ativa');
+      let status;
+      const rota = '**/api/vendas/*/finalizar';
+      const perderResposta = async route => {
+        vendaId = Number(new URL(route.request().url()).pathname.split('/')[3]);
+        const resposta = await route.fetch();
+        status = resposta.status();
+        await route.abort('failed');
+      };
+      await terminal.route(rota, perderResposta);
+      try {
+        await terminal.keyboard.press('Enter');
+        await esperarTexto(terminal, '#alert-pdv', 'A resposta da venda não foi confirmada');
+        assert.equal(status,200,'A venda precisa estar registrada no servidor antes da perda da resposta');
+        assert.ok(vendaId > 0);
+      } finally {
+        await terminal.unroute(rota, perderResposta);
+      }
+      const { corpo: registrada } = await api(terminal, '/api/vendas/'+vendaId);
+      assert.equal(registrada.status,'FINALIZADA');
     } finally {
-      await dono.unroute(rota, perderResposta);
+      await terminal.close();
     }
-    const { corpo: registrada } = await api(dono, '/api/vendas/'+vendaId);
-    assert.equal(registrada.status,'FINALIZADA');
-    await dono.reload();
+    await dono.goto(`${BASE}/caixas.html`);
     await botoesLigados(dono);
     await cardDoCaixa(dono, 3).locator('button:has-text("PDV")').click();
     await dono.waitForSelector('#modal-pdv.open');
