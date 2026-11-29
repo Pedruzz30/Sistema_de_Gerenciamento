@@ -615,7 +615,8 @@ public MontagemComposicaoVendaService montagemComposicaoVendaService(
             CalculadoraCustoVendaService calculadoraCustoVendaService,
             IntegracaoCaixaLegadoService integracaoCaixaLegadoService,
             LogRepository logRepository,
-            SincronizadorEstoque sincronizadorEstoque) {
+            SincronizadorEstoque sincronizadorEstoque,
+            ComandaService comandaService) {
         FinalizacaoVendaService finalizacaoVendaService = new FinalizacaoVendaService(
                 vendaRepository,
                 vendaItemRepository,
@@ -631,6 +632,7 @@ public MontagemComposicaoVendaService montagemComposicaoVendaService(
                 logRepository
         );
         finalizacaoVendaService.setSincronizadorEstoque(sincronizadorEstoque);
+        finalizacaoVendaService.setComandaService(comandaService);
         return finalizacaoVendaService;
     }
 

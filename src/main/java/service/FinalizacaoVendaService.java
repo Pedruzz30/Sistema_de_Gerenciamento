@@ -91,6 +91,18 @@ public class FinalizacaoVendaService {
 
     /** Saldo único: espelha o saldo decimal na coluna legada (nulo em testes antigos). */
     private SincronizadorEstoque sincronizadorEstoque;
+    private ComandaService comandaService;
+
+    /** Configurado no AppConfig; participa da mesma transação da venda. */
+    public void setComandaService(ComandaService comandaService) {
+        this.comandaService = Objects.requireNonNull(comandaService, "comandaService");
+    }
+
+    private void fecharComandaPaga(Usuario usuario, long vendaId) {
+        if (comandaService != null) {
+            comandaService.fecharPorVenda(usuario, vendaId);
+        }
+    }
 
     public void setSincronizadorEstoque(SincronizadorEstoque sincronizadorEstoque) {
         this.sincronizadorEstoque = sincronizadorEstoque;
@@ -145,7 +157,10 @@ public class FinalizacaoVendaService {
                 .buscar(venda.getFilialId(), OPERACAO_FINALIZAR_VENDA, chave)
                 .orElse(null);
         if (registroExistente != null) {
-            return resolverRegistroIdempotente(registroExistente, payloadHash, hashLegado, venda, pagamentos);
+            Venda confirmada = resolverRegistroIdempotente(registroExistente, payloadHash, hashLegado, venda, pagamentos);
+            // Também reconcilia uma comanda antiga, paga antes da mudança transacional.
+            fecharComandaPaga(usuario, confirmada.getId());
+            return confirmada;
         }
         RegistroIdempotencia registro = reservarIdempotencia(venda.getFilialId(), chave, payloadHash, venda.getId());
 
@@ -287,6 +302,8 @@ for (VendaItem item : itens) {
         venda = vendaRepository.salvar(venda);
         // Registra a venda e seus pagamentos no fluxo de caixa existente.
         integracaoCaixaLegadoService.registrarPagamentosEVenda(usuario, venda, valorTotal, numeroCaixaLegado, pagamentos);
+        // O cartão só fica livre se a mesma transação confirmar venda, caixa e estoque.
+        fecharComandaPaga(usuario, venda.getId());
         registro.concluir(venda.getId());
         idempotenciaRepository.salvar(registro);
         auditar(usuario, "VENDA_FINALIZADA", "Venda " + venda.getId() + " finalizada com baixa decimal.");

@@ -208,8 +208,7 @@ public class VendaController {
                 request == null ? null : request.numeroCaixaLegado(),
                 request == null ? null : request.pagamentosInput()
         );
-        // Venda de comanda paga: o cartão fica livre para o próximo cliente.
-        if (comandaService != null) comandaService.fecharPorVenda(usuario, venda.getId());
+        // O cartão já foi liberado na transação de finalização da venda.
         // O que é da cozinha e ainda não tinha ido (venda de balcão com porção, por exemplo).
         if (cozinhaService != null) {
             try {

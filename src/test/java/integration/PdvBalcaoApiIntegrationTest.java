@@ -58,6 +58,9 @@ class PdvBalcaoApiIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private service.FinalizacaoVendaService finalizacaoVendaService;
+
     private Usuario gerente;
     private Usuario caixa;
 
@@ -509,6 +512,45 @@ class PdvBalcaoApiIntegrationTest {
         long novaVenda = json(assertOk(post("/api/comandas/" + numero + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
         assertTrue(novaVenda != vendaId, "O mesmo cartão abre uma comanda nova");
         assertEquals(204, delete("/api/comandas/" + numero, caixa).getStatusCode().value(), "Comanda vazia se exclui");
+    }
+
+    @Test
+    void finalizacaoDeComandaNoServicoFechaCartaoERepeticaoNaoFechaNovoCliente() throws Exception {
+        String sufixo = sufixoUnico();
+        String ean = ean13(sufixo + "8");
+        int numero = numerosDeComandaLivres(1000, 8999, 1);
+        int numeroCaixa = numeroCaixaUnico();
+        JsonNode cadastro = json(assertOk(post("/api/produtos/revenda", revenda("Finalizacao atomica " + sufixo, ean, ""), gerente)));
+        int produto = cadastro.path("produtoId").asInt();
+        long variacao = json(assertOk(get("/api/pdv/codigos/" + ean, caixa))).path("variacao").path("variacaoId").asLong();
+        assertOk(post("/api/caixas/abrir", Map.of("numeroCaixa", numeroCaixa, "saldoInicial", 0), caixa));
+        long venda = json(assertOk(post("/api/comandas/" + numero + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
+        assertOk(post("/api/vendas/" + venda + "/itens", Map.of("variacaoId", variacao, "quantidade", "1"), caixa));
+
+        // Falha de pagamento não pode liberar o cartão nem baixar estoque.
+        var incompleto = List.of(new service.IntegracaoCaixaLegadoService.PagamentoInput(
+                model.FormaPagamento.PIX, new BigDecimal("1.00"), null, null));
+        org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class, () ->
+                finalizacaoVendaService.finalizar(caixa, venda, "atomica-invalida-" + sufixo, numeroCaixa, incompleto));
+        assertBig("5", totalComanda(numero));
+        assertEquals(24, quantidadeNaTelaDeEstoque(produto));
+        assertEquals("RASCUNHO", jdbc.queryForObject("select status from vendas where id = ?", String.class, venda));
+
+        // Chama o serviço diretamente, sem passar pelo controller que antes fechava o cartão.
+        var pagamentos = List.of(new service.IntegracaoCaixaLegadoService.PagamentoInput(
+                model.FormaPagamento.PIX, new BigDecimal("5.00"), null, null));
+        String chave = "atomica-" + sufixo;
+        assertEquals(model.StatusVenda.FINALIZADA, finalizacaoVendaService.finalizar(caixa, venda, chave, numeroCaixa, pagamentos).getStatus());
+        assertEquals("FECHADA", jdbc.queryForObject("select status from comandas where venda_id = ?", String.class, venda));
+        assertEquals(null, totalComanda(numero));
+        assertEquals(23, quantidadeNaTelaDeEstoque(produto));
+
+        long nova = json(assertOk(post("/api/comandas/" + numero + "/abrir", Map.of("cliente", "Novo cliente"), caixa))).path("vendaId").asLong();
+        assertTrue(nova != venda);
+        assertEquals(model.StatusVenda.FINALIZADA, finalizacaoVendaService.finalizar(caixa, venda, chave, numeroCaixa, pagamentos).getStatus());
+        assertEquals("ABERTA", jdbc.queryForObject("select status from comandas where venda_id = ?", String.class, nova));
+        assertEquals(23, quantidadeNaTelaDeEstoque(produto), "Retry nao baixa estoque novamente");
+        assertEquals("Novo cliente", clienteNaLista(numero));
     }
 
     @Test

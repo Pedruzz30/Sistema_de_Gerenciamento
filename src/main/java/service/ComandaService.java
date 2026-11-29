@@ -130,6 +130,8 @@ public class ComandaService {
     }
 
     private Comanda trocarCliente(Usuario usuario, Comanda comanda, String nome) {
+        // O nome não pode ser gravado sobre uma comanda que acabou de ser paga/cancelada.
+        travarRascunho(comanda.getVendaId());
         String antes = comanda.getCliente();
         comanda.definirCliente(nome);
         Comanda salva = comandaRepository.salvar(comanda);
