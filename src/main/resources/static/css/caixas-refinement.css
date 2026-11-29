@@ -665,7 +665,10 @@ body.caixas-page #pdv-shell .pdv-troco .pdv-summary-value {font-size:26px;font-v
 @media(max-width:640px){body.caixas-page #pdv-shell #pdv-pag-notas button {min-height:44px;}body.caixas-page #pdv-shell .pdv-forma {min-height:48px;}}
 
 /* Conferência de comanda antes de enviar. */
-body.caixas-page :is(#modal-pdv-transferir,#modal-pdv-retirar,#modal-pdv-dividir) .modal {width:min(620px,100%);max-height:calc(100dvh - 24px);overflow:auto;}
+body.caixas-page :is(#modal-pdv-transferir,#modal-pdv-retirar,#modal-pdv-dividir) {padding:12px;overflow:hidden;}
+body.caixas-page :is(#modal-pdv-transferir,#modal-pdv-retirar,#modal-pdv-dividir) > .modal {flex:0 1 620px;max-width:min(620px,100%)!important;max-height:calc(100dvh - 24px);min-height:0;box-sizing:border-box;overflow:hidden;}
+body.caixas-page :is(#modal-pdv-transferir,#modal-pdv-retirar,#modal-pdv-dividir) .modal-body {flex:1 1 auto;min-height:0;overflow-y:auto;}
+body.caixas-page :is(#modal-pdv-transferir,#modal-pdv-retirar,#modal-pdv-dividir) :is(.modal-header,.modal-footer) {flex-shrink:0;}
 body.caixas-page :is(#modal-pdv-transferir,#modal-pdv-retirar,#modal-pdv-dividir) .pdv-dividir-lista {display:grid;gap:6px;max-height:36dvh;overflow:auto;}
 body.caixas-page :is(#modal-pdv-transferir,#modal-pdv-retirar,#modal-pdv-dividir) .pdv-dividir-linha {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(66px,90px);align-items:center;gap:9px;padding:9px;border:1px solid var(--rule);border-radius:7px;background:var(--paper-raised);color:var(--ink);}
 body.caixas-page :is(#modal-pdv-transferir,#modal-pdv-retirar,#modal-pdv-dividir) .pdv-dividir-linha .input {width:100%;min-width:0;font-variant-numeric:tabular-nums;}
