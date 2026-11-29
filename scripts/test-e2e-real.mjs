@@ -410,6 +410,21 @@ try {
     assert.equal(await admin.locator('#pdv-pagamento').isVisible(), false, 'Pagamento só aparece depois do F10');
   });
 
+  await passo(admin, 'Busca do PDV aceita acentos, medidas e código sem lançar venda', async () => {
+    await admin.locator('.pdv-card', {hasText:'Skol lata 350ml'}).waitFor();
+    for (const busca of ['SKÓL','350 ml skol',EAN_LATA,'fardo skol']) {
+      await admin.fill('#pdv-busca', busca);
+      await admin.locator('.pdv-card', {hasText:'Skol lata 350ml'}).waitFor();
+      assert.equal(await admin.locator('.pdv-card').count(),1, busca);
+    }
+    await admin.fill('#pdv-busca','produto inexistente xyz');
+    await esperarTexto(admin,'#pdv-produtos-grid','Nenhum item encontrado');
+    await admin.locator('#pdv-produtos-grid button:has-text("Limpar busca")').click();
+    assert.equal(await admin.inputValue('#pdv-busca'),'');
+    await esperarTexto(admin,'#pdv-total','R$ 0,00');
+    await admin.focus('#pdv-leitura');
+  });
+
   await passo(admin, 'Bipar com multiplicador e fardo mostra os itens', async () => {
     await bipar(admin, `2*${EAN_LATA}`);
     await esperarTexto(admin, '#pdv-total', 'R$ 9,00');
