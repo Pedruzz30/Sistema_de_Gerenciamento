@@ -389,6 +389,36 @@ class PdvBalcaoApiIntegrationTest {
     }
 
     @Test
+    void recuperacaoPagamentoImpedeChegadaTardiaEConfirmaRecibo() throws Exception {
+        String sufixo = sufixoUnico();
+        String ean = ean13(sufixo + "6");
+        int numeroCaixa = numeroCaixaUnico();
+        assertOk(post("/api/produtos/revenda", revenda("Recuperar pagamento " + sufixo, ean, ""), gerente));
+        long variacao = json(assertOk(get("/api/pdv/codigos/" + ean, caixa))).path("variacao").path("variacaoId").asLong();
+        assertOk(post("/api/caixas/abrir", Map.of("numeroCaixa", numeroCaixa, "saldoInicial", 50), caixa));
+        long venda = json(assertOk(post("/api/vendas", Map.of("filialId", 1, "canal", "BALCAO", "itens",
+                List.of(Map.of("variacaoId", variacao, "quantidade", "1"))), caixa))).path("id").asLong();
+        String finalizar = "/api/vendas/" + venda + "/finalizar";
+        String recuperar = "/api/vendas/" + venda + "/recuperar-pagamento";
+        var corpo = Map.of("numeroCaixaLegado", numeroCaixa, "pagamentos", List.of(Map.of("forma", "PIX", "valor", "5")));
+        String atrasada = "pag-recuperar-" + venda;
+        JsonNode cancelada = json(assertOk(postIdempotente(recuperar, Map.of(), caixa, atrasada)));
+        assertTrue(cancelada.path("cancelada").asBoolean());
+        assertTrue(postIdempotente(finalizar, corpo, caixa, atrasada).getStatusCode().is4xxClientError());
+        assertEquals("RASCUNHO", json(assertOk(get("/api/vendas/" + venda, caixa))).path("status").asText());
+        assertBig("0", caixaAberto(numeroCaixa).path("totalVendas").decimalValue());
+
+        String efetiva = atrasada + "-efetiva";
+        assertOk(postIdempotente(finalizar, corpo, caixa, efetiva));
+        JsonNode confirmada = json(assertOk(postIdempotente(recuperar, Map.of(), caixa, efetiva)));
+        assertTrue(confirmada.path("executada").asBoolean());
+        assertFalse(confirmada.path("cancelada").asBoolean());
+        assertEquals(confirmada, json(assertOk(postIdempotente(recuperar, Map.of(), caixa, efetiva))));
+        assertTrue(postIdempotente(recuperar, Map.of(), gerente, efetiva).getStatusCode().is4xxClientError());
+        assertBig("5", caixaAberto(numeroCaixa).path("totalVendas").decimalValue());
+    }
+
+    @Test
     void transferenciaConcorrenteComMesmaChaveExecutaUmaVez() throws Exception {
         String sufixo = sufixoUnico();
         String ean = ean13(sufixo + "8");

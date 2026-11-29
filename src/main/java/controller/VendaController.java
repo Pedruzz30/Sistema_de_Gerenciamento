@@ -190,6 +190,14 @@ public class VendaController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/{id}/recuperar-pagamento")
+    public ResponseEntity<FinalizacaoVendaService.RecuperacaoPagamento> recuperarPagamento(
+            @PathVariable long id,
+            @RequestHeader("Idempotency-Key") String chave,
+            @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {
+        return ResponseEntity.ok(finalizacaoService.recuperarPagamento(validarVenda(ruHeader), id, chave));
+    }
+
     /** Encaminha a confirmação da venda ao serviço que processa estoque, custos e pagamentos. */
     @PostMapping("/{id}/finalizar")
     public ResponseEntity<VendaResponse> finalizar(

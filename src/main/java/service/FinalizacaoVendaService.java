@@ -48,6 +48,7 @@ public class FinalizacaoVendaService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(FinalizacaoVendaService.class);
     private static final String OPERACAO_FINALIZAR_VENDA = "FINALIZAR_VENDA";
+    private static final String RECUPERACAO_CANCELADA = "RECUPERACAO_CANCELADA";
     private static final int ESCALA_DINHEIRO = 4;
 
     private final VendaRepository vendaRepository;
@@ -162,7 +163,7 @@ public class FinalizacaoVendaService {
             fecharComandaPaga(usuario, confirmada.getId());
             return confirmada;
         }
-        RegistroIdempotencia registro = reservarIdempotencia(venda.getFilialId(), chave, payloadHash, venda.getId());
+        RegistroIdempotencia registro = reservarIdempotencia(venda.getFilialId(), chave, payloadHash, venda.getId(), usuario.getRu());
 
         try {
             venda.exigirRascunho();
@@ -545,21 +546,62 @@ for (VendaItem item : itens) {
                 .orElseThrow(() -> new IllegalStateException("Venda idempotente nao encontrada."));
     }
 
-    private RegistroIdempotencia reservarIdempotencia(Long filialId, String chave, String payloadHash, long vendaId) {
+    private RegistroIdempotencia reservarIdempotencia(Long filialId, String chave, String payloadHash, long vendaId, long operadorRu) {
         try {
-            return idempotenciaRepository.salvarEFlush(RegistroIdempotencia.iniciar(
-                    filialId,
-                    OPERACAO_FINALIZAR_VENDA,
-                    chave,
-                    payloadHash,
-                    vendaId
-            ));
+            RegistroIdempotencia registro = RegistroIdempotencia.iniciar(
+                    filialId, OPERACAO_FINALIZAR_VENDA, chave, payloadHash, vendaId);
+            if (operadorRu > 0) registro.identificarOperador(operadorRu);
+            return idempotenciaRepository.salvarEFlush(registro);
         } catch (DataIntegrityViolationException e) {
             throw new ErroNegocioException(
                     "VENDA_EM_PROCESSAMENTO",
                     "A chave de idempotencia foi registrada por outra transacao concorrente. Reenvie a mesma requisicao."
             );
         }
+    }
+
+    public record RecuperacaoPagamento(boolean executada, boolean cancelada) {}
+
+    /**
+     * Confirma somente o registro financeiro interno. Nao realiza nem estorna
+     * cobrancas externas. O lock da venda serializa a recuperacao com a finalizacao.
+     */
+    @Transactional
+    public RecuperacaoPagamento recuperarPagamento(Usuario usuario, long vendaId, String chaveBruta) {
+        validarPermissaoVenda(usuario);
+        String chave = normalizarIdempotencyKey(chaveBruta);
+        Venda venda = vendaRepository.buscarPorIdComLock(vendaId)
+                .orElseThrow(() -> new ErroNegocioException("VENDA_NAO_ENCONTRADA", "Venda nao encontrada."));
+        var existente = idempotenciaRepository.buscar(venda.getFilialId(), OPERACAO_FINALIZAR_VENDA, chave);
+        if (existente.isPresent()) {
+            RegistroIdempotencia registro = existente.get();
+            if (!Objects.equals(registro.getRecursoId(), vendaId)
+                    || !Objects.equals(registro.getOperadorRu(), usuario.getRu())) {
+                throw new SecurityException("A tentativa nao pertence a este operador e venda.");
+            }
+            if (!registro.estaConcluida()) {
+                throw new ConflitoIdempotenciaException("Resultado ainda nao confirmado.");
+            }
+            if (registro.mesmoPayload(RECUPERACAO_CANCELADA)) {
+                return new RecuperacaoPagamento(false, true);
+            }
+            if (venda.getStatus() == model.StatusVenda.RASCUNHO) {
+                throw new ConflitoIdempotenciaException("Registro financeiro inconsistente. Confira a venda.");
+            }
+            return new RecuperacaoPagamento(true, false);
+        }
+        // Ausencia de recibo so prova que esta tentativa nao registrou pagamento.
+        // Bloqueia qualquer chegada tardia da mesma chave, mesmo se a venda mudar.
+        RegistroIdempotencia marcador = RegistroIdempotencia.iniciar(venda.getFilialId(),
+                OPERACAO_FINALIZAR_VENDA, chave, RECUPERACAO_CANCELADA, vendaId);
+        marcador.identificarOperador(usuario.getRu());
+        marcador.concluir(vendaId);
+        try {
+            idempotenciaRepository.salvarEFlush(marcador);
+        } catch (DataIntegrityViolationException e) {
+            throw new ConflitoIdempotenciaException("Outra tentativa registrou a chave. Consulte novamente.");
+        }
+        return new RecuperacaoPagamento(false, true);
     }
 
     private Venda buscarFinalizada(long vendaId) {
@@ -579,7 +621,9 @@ for (VendaItem item : itens) {
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
             throw new IllegalArgumentException("Idempotency-Key e obrigatoria para finalizar venda.");
         }
-        return idempotencyKey.trim();
+        String chave = idempotencyKey.trim();
+        if (chave.length() > 120) throw new IllegalArgumentException("Idempotency-Key invalida.");
+        return chave;
     }
 
     private static String criarPayloadFinalizacao(
