@@ -45,7 +45,7 @@ async function testarMutacao(tipo) {
   const storage=new Map();
   const env={usuario:{ru:7},window:{sessionStorage:{setItem:(k,v)=>storage.set(k,v),getItem:k=>storage.get(k)||null,removeItem:k=>storage.delete(k)}},
     document:{getElementById:id=>nodes[id]||botao,querySelectorAll:()=>campos},
-    fetch:async(...a)=>{if(a[0]==='/api/comandas')return {ok:true,json:async()=>[{numero:12,vendaId:92}]};requests.push(a);return strategy(...a);},
+    fetch:async(...a)=>{if(a[0]==='/api/comandas/12/identidade')return {ok:true,json:async()=>({numero:12,vendaId:92})};requests.push(a);return strategy(...a);},
     mostrarAlert:(...a)=>alerts.push(a),limparAlert(){},setLoading:(b,v)=>b.disabled=v,
     fecharModal(){aberta=false;},focarLeituraPDV(){},renderCarrinho(){},renderCardapio(){},atualizarComandaPDV(){},
     safeReadErrorMessage:async()=> 'Recusa',numeroComandaPDV:()=>null,formatarMoedaPDV:String};
@@ -82,6 +82,7 @@ async function testarMutacao(tipo) {
   assert.equal(api.state().venda.id,91);
   assert.ok(alerts.some(a=>String(a[1]).includes('Não repita')));
   api.reset();
+  storage.clear(); // Simula recuperacao confirmada; nunca sobrescreve uma tentativa incerta.
   strategy=async(url)=>url==='/api/vendas/91'?{ok:true,json:async()=>({id:91,itens:[{id:11,quantidade:1,status:'ATIVO'}]})}:{ok:true,json:async()=>tipo==='transferir'?({destino:12,vendaDestinoId:92,itensMovidos:1,origemVazia:false}):({numero:7,itensRetirados:1,valor:4.5,comandaFechada:false})};
   await api.confirm();
   assert.equal(requests.length,3);
@@ -96,3 +97,42 @@ async function testarMutacao(tipo) {
 await testarMutacao('transferir');
 await testarMutacao('retirar');
 console.log('PASS transferências e retiradas: envio único, bloqueio de saída, resposta incerta e reconciliação.');
+
+async function testarRecuperacao(executada, vendaEncerrada) {
+  const dados={tipo:'retirar',vendaOrigemId:91,numeroOrigem:7,operadorRu:7,chave:'pdv-retirar-original'};
+  const storage=new Map([['stockos.pdv.comanda-pendente.v1.1',JSON.stringify(dados)]]);
+  const aviso={hidden:true},botao={disabled:false},alerts=[],requests=[];
+  const env={usuario:{ru:7},window:{sessionStorage:{getItem:k=>storage.get(k)||null,removeItem:k=>storage.delete(k)}},
+    document:{getElementById:id=>id==='pdv-recuperar-operacao'?aviso:botao},
+    mostrarPainelPDVMobile(){},mostrarAlert:(...a)=>alerts.push(a),atualizarComandaPDV(){},
+    renderCarrinho(){},renderCardapio(){},focarLeituraPDV(){},safeReadErrorMessage:async()=> 'Recusa',
+    fetch:async(url,opt)=>{requests.push([url,opt]);
+      if(url==='/api/comandas/recuperar-operacao')return {ok:true,json:async()=>({executada,cancelada:!executada})};
+      if(url==='/api/vendas/91')return {ok:true,json:async()=>({id:91,status:vendaEncerrada?'CANCELADA':'RASCUNHO',itens:vendaEncerrada?[]:[{id:11,quantidade:1}]})};
+      if(url==='/api/comandas/7/identidade')return {ok:true,json:async()=>({numero:7,vendaId:91,cliente:'Cliente'})};
+      throw Error('Rota inesperada '+url);
+    }};
+  const code=[
+    "let pdvNumeroCaixa=1,pdvComandaMutacao=null,pdvComandaAtual=null,pdvVendaAtual=null,pdvCarrinho=[],pdvDraftPayloadPorItemVenda={};",
+    ...['chavePendenciaComandaPDV','lerPendenciaComandaPDV','limparPendenciaComandaPDV','restaurarMutacaoComandaPDV'].map(get),
+    'async '+get('recuperarMutacaoComandaPDV'),
+    'return {restaurar:restaurarMutacaoComandaPDV,recuperar:recuperarMutacaoComandaPDV,state:()=>({venda:pdvVendaAtual,comanda:pdvComandaAtual,mutacao:pdvComandaMutacao})};'
+  ].join('\n');
+  const api=new Function(...Object.keys(env),code)(...Object.values(env));
+  api.restaurar();
+  assert.equal(api.state().mutacao.estado,'recuperacao');assert.equal(aviso.hidden,false);
+  env.usuario.ru=8;
+  await api.recuperar();
+  assert.equal(requests.length,0);assert.equal(storage.size,1);
+  env.usuario.ru=7;
+  await api.recuperar();
+  assert.equal(requests[0][1].headers['Idempotency-Key'],dados.chave);
+  assert.deepEqual(JSON.parse(requests[0][1].body),{tipo:'retirar',vendaOrigemId:91});
+  assert.equal(storage.size,0);assert.equal(aviso.hidden,true);assert.equal(api.state().mutacao,null);
+  assert.equal(api.state().venda?.id??null,vendaEncerrada?null:91);
+  assert.equal(api.state().comanda?.numero??null,vendaEncerrada?null:7);
+}
+await testarRecuperacao(true,true);
+await testarRecuperacao(true,false);
+await testarRecuperacao(false,false);
+console.log('PASS recuperação após recarga: identidade, operador original, cancelamento seguro e comanda encerrada.');

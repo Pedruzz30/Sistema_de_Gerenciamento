@@ -1788,7 +1788,8 @@ function chavePendenciaComandaPDV() {
   return 'stockos.pdv.comanda-pendente.v1.' + pdvNumeroCaixa;
 }
 function registrarPendenciaComandaPDV(tipo,vendaOrigemId,numeroOrigem) {
-  const dados={tipo,vendaOrigemId,numeroOrigem,operadorRu:Number(usuario.ru),chave:gerarIdempotencyKeyPDV(tipo)};
+  if(lerPendenciaComandaPDV())throw Error('Já existe uma tentativa pendente neste caixa.');
+  const dados={tipo,vendaOrigemId:Number(vendaOrigemId),numeroOrigem:numeroOrigem==null?null:Number(numeroOrigem),operadorRu:Number(usuario.ru),chave:gerarIdempotencyKeyPDV(tipo)};
   // Nunca armazena corpo, credenciais do gerente ou dados de pagamento.
   window.sessionStorage.setItem(chavePendenciaComandaPDV(),JSON.stringify(dados));
   return dados.chave;
@@ -1840,11 +1841,10 @@ async function recuperarMutacaoComandaPDV() {
     pdvVendaAtual=null;pdvComandaAtual=null;pdvCarrinho=[];pdvDraftPayloadPorItemVenda={};
     if(venda.status==='RASCUNHO'){
       if(d.numeroOrigem!=null){
-        const consulta=await fetch('/api/comandas');
+        const consulta=await fetch('/api/comandas/'+d.numeroOrigem+'/identidade');
         if(!consulta.ok)throw Error('Não foi possível conferir a comanda original.');
-        const abertas=await consulta.json();
-        const origem=Array.isArray(abertas)&&abertas.find(c=>Number(c.numero)===d.numeroOrigem&&Number(c.vendaId)===d.vendaOrigemId);
-        if(!origem)throw Error('A comanda original mudou. Confira novamente.');
+        const origem=await consulta.json();
+        if(Number(origem.numero)!==d.numeroOrigem||Number(origem.vendaId)!==d.vendaOrigemId)throw Error('A comanda original mudou. Confira novamente.');
         pdvComandaAtual={numero:d.numeroOrigem,cliente:origem.cliente||null};
       }
       pdvVendaAtual=venda;
@@ -1935,16 +1935,14 @@ async function confirmarTransferenciaPDV() {
   setLoading(botao, true);
   try {
     const origem = pdvComandaAtual;
-    const consulta = await fetch('/api/comandas');
+    const consulta = await fetch('/api/comandas/'+destino+'/identidade');
     if (!consulta.ok) {
       mostrarAlert('alert-pdv-transferir', 'Não foi possível conferir o destino. Nenhum item foi transferido.', 'error');
       return;
     }
-    const abertas = await consulta.json();
-    if (!Array.isArray(abertas)) throw Error('Lista de comandas inválida');
-    const encontrada = abertas.find(c => Number(c.numero) === destino);
-    const vendaDestinoEsperada = encontrada ? Number(encontrada.vendaId) : 0;
-    if (encontrada && (!Number.isSafeInteger(vendaDestinoEsperada) || vendaDestinoEsperada <= 0)) throw Error('Destino inválido');
+    const encontrada = await consulta.json();
+    const vendaDestinoEsperada = Number(encontrada.vendaId);
+    if (Number(encontrada.numero)!==destino || encontrada.vendaId==null || !Number.isSafeInteger(vendaDestinoEsperada) || vendaDestinoEsperada<0) throw Error('Destino inválido');
     const chave = registrarPendenciaComandaPDV('transferir',vendaOrigemId,origem?.numero??null);
     const resp = await fetch(`/api/comandas/${destino}/transferir`, {
       method: 'POST',

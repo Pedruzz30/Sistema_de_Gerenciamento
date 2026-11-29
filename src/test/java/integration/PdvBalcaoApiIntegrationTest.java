@@ -256,8 +256,10 @@ class PdvBalcaoApiIntegrationTest {
         // Um terminal que observou um cartao antigo nao pode transferir para o novo cliente.
         long destinoAntigo = json(assertOk(post("/api/comandas/" + destino + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
         assertOk(delete("/api/comandas/" + destino, caixa));
+        assertEquals(0L, json(assertOk(get("/api/comandas/" + destino + "/identidade", caixa))).path("vendaId").asLong());
         long destinoNovo = json(assertOk(post("/api/comandas/" + destino + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
         assertTrue(destinoNovo != destinoAntigo);
+        assertEquals(destinoNovo, json(assertOk(get("/api/comandas/" + destino + "/identidade", caixa))).path("vendaId").asLong());
         for (long esperado : new long[]{destinoAntigo, 0L}) {
             assertTrue(postIdempotente("/api/comandas/" + destino + "/transferir", Map.of(
                     "vendaOrigemId", vendaOrigem, "vendaDestinoEsperada", esperado,

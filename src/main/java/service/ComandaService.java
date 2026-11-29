@@ -145,6 +145,17 @@ public class ComandaService {
         return salva;
     }
 
+    public record Identidade(int numero, long vendaId, String cliente) {}
+
+    /** Consulta leve, sem carregar itens ou calcular o total de todas as comandas. */
+    @Transactional(readOnly = true)
+    public Identidade identidade(int numero) {
+        Comanda.validarNumero(numero);
+        return comandaRepository.buscarAbertaPorNumero(numero)
+                .map(c -> new Identidade(numero, c.getVendaId(), c.getCliente()))
+                .orElseGet(() -> new Identidade(numero, 0L, null));
+    }
+
     @Transactional(readOnly = true)
     public List<Resumo> listarAbertas() {
         return comandaRepository.listarAbertas().stream().map(comanda -> resumir(comanda)).toList();

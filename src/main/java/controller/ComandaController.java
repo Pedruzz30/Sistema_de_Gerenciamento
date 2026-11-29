@@ -35,6 +35,14 @@ public class ComandaController {
         this.usuarioRepository = usuarioRepository;
     }
 
+    @GetMapping("/{numero}/identidade")
+    public ResponseEntity<ComandaService.Identidade> identidade(
+            @PathVariable int numero,
+            @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {
+        operador(ruHeader);
+        return ResponseEntity.ok(comandaService.identidade(numero));
+    }
+
     @GetMapping
     public ResponseEntity<List<ComandaService.Resumo>> abertas(
             @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {
