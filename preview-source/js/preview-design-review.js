@@ -29,6 +29,10 @@
     document.querySelectorAll('link[href="/css/cotacoes-refinement.css"]').forEach(link => link.remove());
   }
 
+  if (!active && /\/(?:comandas|comandas\.html)$/.test(location.pathname)) {
+    document.querySelectorAll('link[href="/css/comandas-refinement.css"]').forEach(link => link.remove());
+  }
+
   if (!active && /\/(?:caixas|caixas\.html)$/.test(location.pathname)) {
     document.querySelectorAll('link[href="/css/caixas-refinement.css"]').forEach(link => link.remove());
   }
@@ -91,6 +95,14 @@
       quotes.href = '/css/cotacoes-refinement.css';
       quotes.dataset.stockosCotacoesRefinement = 'true';
       document.head.appendChild(quotes);
+    }
+    // Comandas: mesmo refinamento do Java, depois da paleta do preview.
+    if (/\/(?:comandas|comandas\.html)$/.test(location.pathname)) {
+      const tabs = document.createElement('link');
+      tabs.rel = 'stylesheet';
+      tabs.href = '/css/comandas-refinement.css';
+      tabs.dataset.stockosComandasRefinement = 'true';
+      document.head.appendChild(tabs);
     }
     // Caixas PDV — estilo isolado depois da paleta do site.
     if (/\/(?:caixas|caixas\.html)$/.test(location.pathname)) {

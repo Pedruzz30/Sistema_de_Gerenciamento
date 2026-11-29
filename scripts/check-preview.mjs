@@ -73,6 +73,7 @@ for (const pagina of ['caixas.html','comandas.html']) {
   assert.match(completo,/href="\/app.css"/);
   assert.match(completo,/src="\/js\/preview-design-review\.js"/,'Redesign compartilhado no caixa completo');
   assert.doesNotMatch(completo,/preview-mock.js|preview-pdv.js/,'Sem a simulação antiga em '+pagina);
+  if (pagina === 'comandas.html') assert.doesNotMatch(completo,/href="\/css\/comandas-refinement\.css"/,'Refinamento inserido após a paleta');
 }
 assert.match(html,/caixa-completo-entry/,'Atalho para o caixa completo no Dashboard da demonstração');
 assert.match(html,/href="\/caixa-completo\/comandas\.html"/,'Acesso direto às comandas completas');
@@ -89,3 +90,7 @@ for(const file of ['scripts/build-preview.mjs','dist-preview/js/comandas-demo.js
   execFileSync(process.execPath,['--check',file],{stdio:'inherit'});
 }
 console.log('PASS: preview isolado, navegação, fontes canônicas e JS');
+
+await access('dist-preview/css/comandas-refinement.css');
+assert.match(await readFile('dist-preview/js/preview-design-review.js','utf8'),/\/css\/comandas-refinement\.css/);
+assert.match(await readFile('src/main/resources/static/comandas.html','utf8'),/href="\/css\/comandas-refinement\.css"/);

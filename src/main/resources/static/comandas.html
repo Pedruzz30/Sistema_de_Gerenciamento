@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,400&family=Inter+Tight:wght@400;500&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="/css/comandas-refinement.css">
 </head>
 <body class="comandas-page">
 
@@ -45,7 +46,7 @@
           <span class="cur">Comandas</span>
         </div>
         <h1 class="page-title header-title">Comandas</h1>
-        <p class="page-sub header-sub">Contas de quem consome na loja e paga no fim. A lista se atualiza sozinha.</p>
+        <p class="page-sub header-sub">Acompanhe os consumos em aberto e encaminhe as contas para o caixa.</p>
       </div>
       <div class="topbar-right header-right">
         <span class="inline-note" id="comandas-atualizado"></span>
@@ -59,31 +60,38 @@
 
     <div class="main-body content">
       <div class="alert-modal" id="alert-comandas" role="status" aria-live="polite"></div>
+      <div class="comandas-section-heading">
+        <div><span class="comandas-kicker">ATENDIMENTO</span><h2>Visão da operação</h2></div>
+        <span class="comandas-live"><span aria-hidden="true"></span>Atualização automática · 10 s</span>
+      </div>
       <div class="page-summary-grid" id="comandas-resumo"></div>
 
       <div class="comandas-layout">
         <section class="table-card comandas-lista-card" aria-label="Comandas abertas">
           <div class="table-header">
-            <span class="table-title">Abertas agora</span>
-            <input class="input comandas-busca" type="search" id="comandas-busca" placeholder="Buscar número ou nome" autocomplete="off" aria-label="Buscar comanda pelo número ou pelo nome do cliente">
-            <span class="table-count" id="comandas-contagem">—</span>
+            <div class="comandas-list-heading"><div><h2 class="table-title">Comandas abertas</h2><p>Selecione uma comanda para conferir o consumo.</p></div><span class="table-count" id="comandas-contagem">—</span></div>
+            <div class="comandas-search-wrap"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input class="input comandas-busca" type="search" id="comandas-busca" placeholder="Buscar por número ou nome do cliente" autocomplete="off" aria-label="Buscar comanda pelo número ou pelo nome do cliente"></div>
           </div>
           <div class="comandas-grade" id="comandas-grade"><div class="empty">Carregando...</div></div>
         </section>
 
         <aside class="table-card comandas-detalhe" id="comandas-detalhe" tabindex="-1" aria-label="Detalhes da comanda" aria-live="polite">
+          <div class="comandas-detail-heading"><span class="comandas-kicker">CONFERÊNCIA</span><h2>Detalhes da comanda</h2></div>
           <div class="comandas-detalhe__vazio" id="comandas-detalhe-vazio">
-            <strong>Escolha uma comanda</strong>
-            <p>Toque numa comanda para ver o que foi lançado e cobrar no caixa.</p>
+            <span class="comandas-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>
+            <strong>Nenhuma comanda selecionada</strong>
+            <p>Escolha um cartão para consultar os produtos, o total e iniciar a cobrança.</p>
           </div>
           <div id="comandas-detalhe-conteudo" hidden>
             <div class="comandas-detalhe__topo">
               <h2 id="comandas-detalhe-titulo">Comanda</h2>
-              <strong class="comandas-detalhe__total" id="comandas-detalhe-total"></strong>
+              <span class="comanda-cartao__status">Aberta</span>
             </div>
-            <button type="button" class="btn btn-primary comandas-detalhe__cobrar" id="btn-cobrar-comanda" onclick="cobrarComanda()">Cobrar no caixa</button>
             <p class="comandas-detalhe__cliente" id="comandas-detalhe-cliente"></p>
             <p class="inline-note" id="comandas-detalhe-info"></p>
+            <div class="comandas-detail-balance"><span>Total do consumo</span><strong class="comandas-detalhe__total" id="comandas-detalhe-total"></strong>
+            <button type="button" class="btn btn-primary comandas-detalhe__cobrar" id="btn-cobrar-comanda" onclick="cobrarComanda()">Cobrar no caixa <span aria-hidden="true">→</span></button></div>
+            <h3 class="comandas-items-title">Itens lançados</h3>
             <ul class="comandas-detalhe__linhas" id="comandas-detalhe-linhas"></ul>
             <p class="inline-note">Abre o PDV no caixa aberto, já com esta comanda. Tirar item e dividir a conta também são feitos lá.</p>
             <form class="comandas-detalhe__nome" id="comandas-nome-form">
