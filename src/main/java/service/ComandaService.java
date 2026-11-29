@@ -172,11 +172,10 @@ public class ComandaService {
     public void cancelarVazia(Usuario usuario, int numero) {
         Comanda comanda = comandaRepository.buscarAbertaPorNumero(numero)
                 .orElseThrow(() -> new ErroNegocioException("COMANDA_NAO_ENCONTRADA", "Nao ha comanda aberta com o numero " + numero + "."));
-        if (!itemRepository.listarAtivosPorVenda(comanda.getVendaId()).isEmpty()) {
-            throw new ErroNegocioException("COMANDA_COM_ITENS", "A comanda " + numero + " tem itens. Tire os itens antes de excluir.");
-        }
-        comanda.cancelar(LocalDateTime.now(clock));
-        comandaRepository.salvar(comanda);
+        // Mesmo lock usado por lançamento/finalização: uma conta vazia não pode
+        // desaparecer enquanto outro terminal adiciona itens.
+        Venda venda = travarRascunho(comanda.getVendaId());
+        cancelarComandaEVendaVazias(usuario, comanda, venda, "Comanda excluida vazia.");
         logRepository.salvar(new LogAcao(0, usuario == null ? null : usuario.getRu(), "COMANDA_CANCELADA",
                 "Comanda " + numero + " excluida vazia."));
     }
@@ -209,6 +208,7 @@ public class ComandaService {
         Venda a = travarRascunho(primeira);
         Venda b = travarRascunho(segunda);
         Venda vendaDestino = a.getId() == destino.getVendaId() ? a : b;
+        Venda vendaOrigem = a.getId() == vendaOrigemId ? a : b;
 
         int movidos = 0;
         for (ItemTransferido pedido : itens) {
@@ -248,8 +248,7 @@ public class ComandaService {
         if (origemVazia) {
             Optional<Comanda> origem = comandaRepository.buscarPorVendaId(vendaOrigemId).filter(comanda -> comanda.isAberta());
             if (origem.isPresent()) {
-                origem.get().cancelar(LocalDateTime.now(clock));
-                comandaRepository.salvar(origem.get());
+                cancelarComandaEVendaVazias(usuario, origem.get(), vendaOrigem, "Comanda juntada por transferencia.");
                 fechada = origem.get().getNumero();
             }
         }
@@ -384,7 +383,7 @@ public class ComandaService {
         Comanda comanda = comandaRepository.buscarAbertaPorNumero(numero)
                 .orElseThrow(() -> new ErroNegocioException("COMANDA_NAO_ENCONTRADA", "Nao ha comanda aberta com o numero " + numero + "."));
         long vendaId = comanda.getVendaId();
-        travarRascunho(vendaId);
+        Venda venda = travarRascunho(vendaId);
         if (vendaItemService == null) {
             throw new IllegalStateException("Retirada de itens indisponivel.");
         }
@@ -429,8 +428,7 @@ public class ComandaService {
         if (cozinha != null) cozinha.cancelarExcedente(operador, vendaId);
         boolean vazia = itemRepository.listarAtivosPorVenda(vendaId).isEmpty();
         if (vazia) {
-            comanda.cancelar(LocalDateTime.now(clock));
-            comandaRepository.salvar(comanda);
+            cancelarComandaEVendaVazias(responsavel, comanda, venda, "Comanda encerrada apos retirada dos itens.");
         }
         String quem = responsavel == operador
                 ? nomeDe(operador)
@@ -494,6 +492,21 @@ public class ComandaService {
         return (abertas.size() == 1 ? "A comanda " + numeros + " está aberta" : "As comandas " + numeros + " estão abertas")
                 + ", somando R$ " + total.setScale(2, RoundingMode.HALF_UP).toPlainString().replace('.', ',')
                 + ". Receba antes de encerrar, ou confirme que elas ficam abertas.";
+    }
+
+    /** Exige a venda bloqueada na transação corrente; nunca cancela conta com consumo. */
+    private void cancelarComandaEVendaVazias(Usuario usuario, Comanda comanda, Venda venda, String motivo) {
+        if (comanda.getVendaId() != venda.getId() || !comanda.isAberta()) {
+            throw new ErroNegocioException("COMANDA_NAO_ENCONTRADA", "A comanda nao esta mais aberta.");
+        }
+        if (!itemRepository.listarAtivosPorVenda(venda.getId()).isEmpty()) {
+            throw new ErroNegocioException("COMANDA_COM_ITENS", "A comanda " + comanda.getNumero() + " tem itens. Tire os itens antes de excluir.");
+        }
+        LocalDateTime agora = LocalDateTime.now(clock);
+        venda.cancelarRascunhoVazio(usuario == null ? null : usuario.getRu(), motivo, agora);
+        vendaRepository.salvar(venda);
+        comanda.cancelar(agora);
+        comandaRepository.salvar(comanda);
     }
 
     private Venda travarRascunho(long vendaId) {

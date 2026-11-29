@@ -260,6 +260,7 @@ class PdvBalcaoApiIntegrationTest {
         assertEquals(origem, juntar.path("comandaOrigemFechada").asInt());
         assertBig("15", totalComanda(destino));
         assertEquals(null, totalComanda(origem), "A comanda juntada sai da lista");
+        assertVendaDeComandaEncerrada(vendaOrigem, gelada);
     }
 
     @Test
@@ -300,6 +301,85 @@ class PdvBalcaoApiIntegrationTest {
                 "itens", List.of(Map.of("itemId", item, "quantidade", "2")), "motivo", "Cliente desistiu"), gerente)));
         assertTrue(resto.path("comandaFechada").asBoolean());
         assertEquals(null, totalComanda(numero), "A comanda vazia sai da lista");
+        assertVendaDeComandaEncerrada(venda, gelada);
+    }
+
+    private void assertVendaDeComandaEncerrada(long venda, long variacao) throws Exception {
+        JsonNode antiga = json(assertOk(get("/api/vendas/" + venda, caixa)));
+        assertEquals("CANCELADA", antiga.path("status").asText());
+        assertTrue(post("/api/vendas/" + venda + "/itens",
+                Map.of("variacaoId", variacao, "quantidade", "1"), caixa).getStatusCode().is4xxClientError(),
+                "Terminal desatualizado nao pode ressuscitar a venda de uma comanda encerrada");
+        assertTrue(postIdempotente("/api/vendas/" + venda + "/finalizar", Map.of(), caixa,
+                "comanda-encerrada-" + venda).getStatusCode().is4xxClientError(),
+                "Encerrar rascunho nao cria venda financeira");
+        assertEquals("CANCELADA", jdbc.queryForObject("select status from vendas where id = ?", String.class, venda));
+        assertEquals(0L, jdbc.queryForObject("select count(*) from vendas where id = ? and finalizada_em is not null", Long.class, venda));
+    }
+
+    @Test
+    void excluirComandaVaziaInvalidaVendaAntigaENaoAfetaReabertura() throws Exception {
+        String sufixo = sufixoUnico();
+        String ean = ean13(sufixo + "6");
+        int numero = numerosDeComandaLivres(1000, 8999, 1);
+        assertOk(post("/api/produtos/revenda", revenda("Comanda vazia " + sufixo, ean, ""), gerente));
+        long variacao = json(assertOk(get("/api/pdv/codigos/" + ean, caixa))).path("variacao").path("variacaoId").asLong();
+        long antiga = json(assertOk(post("/api/comandas/" + numero + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
+
+        assertOk(delete("/api/comandas/" + numero, caixa));
+        assertEquals(null, totalComanda(numero));
+        assertVendaDeComandaEncerrada(antiga, variacao);
+
+        long nova = json(assertOk(post("/api/comandas/" + numero + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
+        assertTrue(nova != antiga, "Reutilizar cartao gera outra venda");
+        assertOk(post("/api/vendas/" + nova + "/itens", Map.of("variacaoId", variacao, "quantidade", "1"), caixa));
+        assertBig("5", totalComanda(numero));
+        assertVendaDeComandaEncerrada(antiga, variacao);
+    }
+
+    @Test
+    void lancamentoConcorrenteComExclusaoVaziaNaoDeixaConsumoOrfao() throws Exception {
+        String sufixo = sufixoUnico();
+        String ean = ean13(sufixo + "7");
+        int numero = numerosDeComandaLivres(1000, 8999, 1);
+        assertOk(post("/api/produtos/revenda", revenda("Comanda concorrente " + sufixo, ean, ""), gerente));
+        long variacao = json(assertOk(get("/api/pdv/codigos/" + ean, caixa))).path("variacao").path("variacaoId").asLong();
+        long venda = json(assertOk(post("/api/comandas/" + numero + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
+        var prontos = new java.util.concurrent.CountDownLatch(2);
+        var inicio = new java.util.concurrent.CountDownLatch(1);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var excluir = pool.submit(() -> {
+                prontos.countDown();
+                if (!inicio.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw new IllegalStateException("Inicio nao liberado");
+                return delete("/api/comandas/" + numero, gerente);
+            });
+            var lancar = pool.submit(() -> {
+                prontos.countDown();
+                if (!inicio.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw new IllegalStateException("Inicio nao liberado");
+                return post("/api/vendas/" + venda + "/itens", Map.of("variacaoId", variacao, "quantidade", "1"), caixa);
+            });
+            assertTrue(prontos.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            inicio.countDown();
+            var exclusao = excluir.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            var lancamento = lancar.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            boolean excluida = exclusao.getStatusCode().is2xxSuccessful();
+            boolean lancado = lancamento.getStatusCode().is2xxSuccessful();
+            assertTrue(excluida != lancado, () -> exclusao.getStatusCode() + ": " + exclusao.getBody()
+                    + " / " + lancamento.getStatusCode() + ": " + lancamento.getBody());
+            if (excluida) {
+                assertTrue(lancamento.getStatusCode().is4xxClientError());
+                assertEquals(null, totalComanda(numero));
+                assertVendaDeComandaEncerrada(venda, variacao);
+            } else {
+                assertTrue(exclusao.getStatusCode().is4xxClientError());
+                assertBig("5", totalComanda(numero));
+                assertEquals("RASCUNHO", jdbc.queryForObject("select status from vendas where id = ?", String.class, venda));
+            }
+        } finally {
+            inicio.countDown();
+            pool.shutdownNow();
+        }
     }
 
     @Test
