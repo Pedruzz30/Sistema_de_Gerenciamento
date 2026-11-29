@@ -48,9 +48,9 @@ async function testarMutacao(tipo) {
     fecharModal(){aberta=false;},focarLeituraPDV(){},renderCarrinho(){},renderCardapio(){},atualizarComandaPDV(){},
     safeReadErrorMessage:async()=> 'Recusa',numeroComandaPDV:()=>null,formatarMoedaPDV:String};
   const code=[
-    "let pdvFinalizando=false,pdvLimpandoCarrinho=false,pdvTentativaFinalizacao=null,pdvComandaMutacao=null,pdvComandaAtual={numero:7},pdvVendaAtual={id:91,itens:[{id:11,quantidade:2,status:'ATIVO'}]},pdvCarrinho=pdvVendaAtual.itens,pdvDraftPayloadPorItemVenda={};",
+    "let pdvNumeroCaixa=1,pdvFinalizando=false,pdvLimpandoCarrinho=false,pdvTentativaFinalizacao=null,pdvComandaMutacao=null,pdvComandaAtual={numero:7},pdvVendaAtual={id:91,itens:[{id:11,quantidade:2,status:'ATIVO'}]},pdvCarrinho=pdvVendaAtual.itens,pdvDraftPayloadPorItemVenda={};",
     "function itensAtivosVendaPDV(){return pdvVendaAtual.itens;}",
-    ...['quantidadeComandaPDV','lerSelecaoComandaPDV','estadoMutacaoComandaPDV','recusaClaraComandaPDV','avisarMutacaoIncertaPDV','operacaoPendentePDV'].map(get),
+    ...['gerarIdempotencyKeyPDV','quantidadeComandaPDV','lerSelecaoComandaPDV','estadoMutacaoComandaPDV','recusaClaraComandaPDV','avisarMutacaoIncertaPDV','operacaoPendentePDV'].map(get),
     'async '+get('recarregarOrigemComandaPDV'),
     'async '+get(tipo==='transferir'?'confirmarTransferenciaPDV':'confirmarRetiradaPDV'),
     get(tipo==='transferir'?'fecharTransferenciaPDV':'fecharRetiradaPDV'),
@@ -61,6 +61,8 @@ async function testarMutacao(tipo) {
   await api.confirm();
   api.close();
   assert.equal(requests.length,1);
+  assert.match(requests[0][1].headers['Idempotency-Key'],new RegExp('^pdv-'+tipo+'-'));
+  assert.equal(JSON.parse(requests[0][1].body).vendaOrigemId,91);
   assert.equal(aberta,true);
   assert.equal(camposModal.inert,true);
   resolve({ok:false,status:503});
@@ -75,6 +77,7 @@ async function testarMutacao(tipo) {
   strategy=async(url)=>url==='/api/vendas/91'?{ok:true,json:async()=>({id:91,itens:[{id:11,quantidade:1,status:'ATIVO'}]})}:{ok:true,json:async()=>tipo==='transferir'?({destino:12,vendaDestinoId:92,itensMovidos:1,origemVazia:false}):({numero:7,itensRetirados:1,valor:4.5,comandaFechada:false})};
   await api.confirm();
   assert.equal(requests.length,3);
+  assert.notEqual(requests[0][1].headers['Idempotency-Key'],requests[1][1].headers['Idempotency-Key']);
   assert.equal(api.state().venda.itens[0].quantidade,1);
   assert.equal(api.state().mutacao,null);
   assert.equal(camposModal.inert,false);
