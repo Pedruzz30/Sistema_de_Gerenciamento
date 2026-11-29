@@ -276,7 +276,7 @@
         <span class="pdv-shell__icon" aria-hidden="true" data-icon="cart"></span>
         <div>
           <div class="pdv-shell__title">Terminal de Vendas</div>
-          <div class="pdv-shell__meta"><span id="pdv-caixa-label">Caixa —</span> <span id="pdv-comanda-label" class="pdv-comanda-selo" hidden></span> · Operando: <strong id="pdv-operador-label">—</strong> · <button type="button" class="pdv-trocar-operador" onclick="abrirTrocaOperadorPDV()">Trocar (F12)</button> <span id="pdv-cozinha" hidden>· <button type="button" class="pdv-trocar-operador" onclick="abrirCozinha()">Cozinha</button> <span class="cozinha-alerta" id="pdv-cozinha-alerta" hidden></span></span></div>
+          <div class="pdv-shell__meta"><span id="pdv-caixa-label">Caixa —</span> <span id="pdv-work-balcao" class="pdv-work-balcao">Balcão</span> <span id="pdv-comanda-label" class="pdv-comanda-selo" hidden></span> · Operando: <strong id="pdv-operador-label">—</strong> · <button type="button" class="pdv-trocar-operador" onclick="abrirTrocaOperadorPDV()">Trocar (F12)</button> <span id="pdv-cozinha" hidden>· <button type="button" class="pdv-trocar-operador" onclick="abrirCozinha()">Cozinha</button> <span class="cozinha-alerta" id="pdv-cozinha-alerta" hidden></span></span></div>
         </div>
       </div>
       <button class="pdv-shell__close" type="button" onclick="fecharPDV()" aria-label="Fechar terminal (Esc)">
@@ -299,19 +299,23 @@
     <div class="pdv-shell__body">
       <section class="pdv-catalog-panel">
         <div class="pdv-scan">
-          <label class="pdv-scan__label" for="pdv-leitura">Código de barras</label>
-          <input id="pdv-leitura" class="pdv-scan__input" type="text" autocomplete="off" spellcheck="false"
-                 inputmode="numeric" placeholder="Bipe o produto ou digite o código · 6* antes = 6 unidades"
-                 onkeydown="lerCodigoPDV(event)">
-          <div class="pdv-scan__hint">
-            <span id="pdv-indicador-alternativo">Próximo item: variação padrão (ex.: Gelada) · F4 troca</span>
-            <span>F2 buscar · F3 desconto · F6 transferir · F7 comandas · F8 cupom · F9 vendas · F10 pagamento · F12 operador · Esc sair</span>
+          <div class="pdv-work-scan-head"><label class="pdv-scan__label" for="pdv-leitura">Leitura de produtos</label><span class="pdv-work-scan-format"><kbd>6*</kbd> + código = 6 unidades</span></div>
+          <div class="pdv-work-scan-field"><span class="pdv-work-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 8V4h4m8 0h4v4m0 8v4h-4m-8 0H4v-4M8 9v6m3-6v6m3-6v6m2-6v6"/></svg></span><input id="pdv-leitura" class="pdv-scan__input" type="text" autocomplete="off" spellcheck="false"
+                 inputmode="numeric" placeholder="Bipe ou digite o código"
+                 onkeydown="lerCodigoPDV(event)"><kbd>Enter</kbd></div>
+          <div class="pdv-scan__hint"><span id="pdv-indicador-alternativo">Próximo item: variação padrão (ex.: Gelada) · F4 troca</span><button type="button" id="pdv-work-variacao" class="pdv-work-action" onclick="alternarProximoAlternativoPDV()" aria-pressed="false"><span class="pdv-work-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4"/></svg></span>Trocar variação <kbd>F4</kbd></button></div>
+          <div class="pdv-work-actions" role="group" aria-label="Ações do terminal">
+            <button type="button" class="pdv-work-action" onclick="acionarAtalhoVisualPDV('comandas')"><span class="pdv-work-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M3 6h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM15 7v3m0 4v3"/></svg></span>Comandas <kbd>F7</kbd></button>
+            <button type="button" class="pdv-work-action" onclick="acionarAtalhoVisualPDV('vendas')"><span class="pdv-work-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></svg></span>Vendas <kbd>F9</kbd></button>
+            <button type="button" class="pdv-work-action" onclick="acionarAtalhoVisualPDV('cupom')"><span class="pdv-work-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3"/></svg></span>Cupom <kbd>F8</kbd></button>
+            <button type="button" class="pdv-work-action" id="pdv-work-desconto" onclick="acionarAtalhoVisualPDV('desconto')" disabled><span class="pdv-work-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m5 19 14-14"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/></svg></span>Desconto <kbd>F3</kbd></button>
+            <span class="pdv-work-escape"><kbd>Esc</kbd> Voltar / guardar</span>
           </div>
-          <div id="pdv-teclas" class="pdv-teclas" aria-label="Teclas rápidas"></div>
+          <div class="pdv-work-quick"><span class="pdv-work-quick-label"><span class="pdv-work-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="m13 2-9 12h7l-1 8 10-12h-7z"/></svg></span>Teclas rápidas</span><div id="pdv-teclas" class="pdv-teclas" aria-label="Teclas rápidas"></div></div>
         </div>
         <div class="pdv-catalog-toolbar">
           <label class="visually-hidden" for="pdv-busca">Buscar item do cardapio</label>
-          <input id="pdv-busca" class="pdv-search-input" type="text" aria-label="Buscar item do cardápio no PDV" placeholder="Buscar item do cardápio..." oninput="filtrarProdutosPDV()">
+          <div class="pdv-work-search"><span class="pdv-work-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg></span><input id="pdv-busca" class="pdv-search-input" type="text" aria-label="Buscar item do cardápio no PDV" placeholder="Buscar no cardápio..." oninput="filtrarProdutosPDV()"><kbd>F2</kbd></div>
           <div id="pdv-categorias" class="pdv-category-tabs"></div>
         </div>
 
@@ -328,15 +332,16 @@
 
       <aside class="pdv-cart-panel">
         <div class="pdv-cart-header">
-          <div class="pdv-cart-title-wrap">
-            <span class="pdv-cart-title">Pedido</span>
-            <span id="pdv-carrinho-qtd" class="pdv-cart-count"></span>
+          <div class="pdv-work-cart-heading">
+            <div class="pdv-cart-title-wrap"><span class="pdv-work-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/><path d="M3 3h2l2.5 12h11l3-8H6"/></svg></span><span class="pdv-cart-title">Pedido</span><span id="pdv-carrinho-qtd" class="pdv-cart-count">0 itens</span></div>
           </div>
+          <div class="pdv-work-cart-tools">
           <label class="pdv-cupom-auto" title="Imprime o cupom ao finalizar. F8 imprime de novo o último.">
             <input type="checkbox" id="pdv-cupom-auto" onchange="alternarCupomAutomaticoPDV()"> Cupom automático
           </label>
           <button type="button" class="pdv-clear-btn" id="btn-pdv-transferir" onclick="abrirTransferenciaPDV()" title="Passa itens para uma comanda (F6)">Transferir</button>
           <button type="button" class="pdv-clear-btn" id="btn-pdv-limpar" onclick="limparCarrinho()">Limpar</button>
+          </div>
         </div>
 
         <div id="pdv-carrinho-itens" class="pdv-cart-items">
@@ -345,12 +350,12 @@
               <span data-icon="cart"></span>
             </div>
             <div class="empty-state__title">Carrinho vazio</div>
-            <div class="empty-state__copy">Selecione os itens do cardápio para montar a venda.</div>
+            <div class="empty-state__copy">Bipe um código ou selecione um produto para começar.</div>
           </div>
         </div>
 
         <div class="pdv-cart-footer">
-          <div class="alert-modal" id="alert-pdv"></div>
+          <div class="alert-modal" id="alert-pdv" role="status" aria-live="polite"></div>
           <div class="pdv-summary-row">
             <span class="pdv-summary-label">Subtotal</span>
             <span class="pdv-summary-value pdv-summary-value--muted" id="pdv-subtotal">R$ 0,00</span>
@@ -368,7 +373,7 @@
             Pagamento (F10)
           </button>
 
-          <div id="pdv-pagamento" class="pdv-pagamento" hidden>
+          <div id="pdv-pagamento" class="pdv-pagamento" hidden><div class="pdv-work-payment-title">Forma de pagamento</div>
             <div class="pdv-formas" role="group" aria-label="Forma de pagamento">
               <button type="button" class="pdv-forma" data-forma-pdv="DINHEIRO" onclick="selecionarFormaPDV('DINHEIRO')"><kbd>F5</kbd> Dinheiro</button>
               <button type="button" class="pdv-forma" data-forma-pdv="PIX" onclick="selecionarFormaPDV('PIX')"><kbd>F6</kbd> Pix</button>
@@ -404,7 +409,7 @@
             <div id="pdv-divisao-info" class="pdv-divisao-info" hidden></div>
             <div id="pdv-pag-lista" class="pdv-pag-lista"></div>
             <div class="pdv-summary-row"><span class="pdv-summary-label">Falta pagar</span><span class="pdv-summary-value" id="pdv-pag-restante">R$ 0,00</span></div>
-            <div class="pdv-summary-row pdv-troco"><span class="pdv-summary-label">TROCO</span><span class="pdv-summary-value" id="pdv-pag-troco">R$ 0,00</span></div>
+            <div class="pdv-summary-row pdv-troco"><span class="pdv-summary-label">Troco</span><span class="pdv-summary-value" id="pdv-pag-troco">R$ 0,00</span></div>
             <button type="button" id="btn-pdv-confirmar-pagamento" class="pdv-submit" onclick="confirmarPagamentoPDV()">Finalizar venda (Enter)</button>
             <button type="button" class="pdv-clear-btn" onclick="cancelarPagamentoPDV()">Voltar aos itens (Esc)</button>
           </div>

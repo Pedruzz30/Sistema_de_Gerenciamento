@@ -155,6 +155,7 @@ function renderTabsCategorias() {
     return `<button
       type="button"
       class="pdv-category-tab${ativo ? ' pdv-category-tab--active' : ''}"
+      aria-pressed="${ativo}"
       style="--pdv-accent:${config.accent};--pdv-soft:${config.soft};"
       onclick="selecionarCategoriaPDV('${categoria.codigo}')"
     >
@@ -224,7 +225,7 @@ function renderCardapio() {
       <section class="pdv-section">
         <div class="pdv-section__header">
           <div class="pdv-section__title">${escapeHtml(categoria.nomeExibicao)}</div>
-          <div class="pdv-section__meta">${itensCategoria.length} item(ns)</div>
+          <div class="pdv-section__meta">${itensCategoria.length} ${itensCategoria.length === 1 ? 'item' : 'itens'}</div>
         </div>
         <div class="pdv-section__grid">
           ${itensCategoria.map(renderCardProduto).join('')}
@@ -283,7 +284,7 @@ function renderCardProduto(item) {
       </div>
       <div class="pdv-card__title">${escapeHtml(item.nome)}</div>
       <div class="pdv-card__meta">${escapeHtml(item.descricaoCurta || categoria.nomeExibicao)}</div>
-      <div class="pdv-card__price">${formatarMoedaPDV(item.precoVenda)}</div>
+      <div class="pdv-work-card-bottom"><div class="pdv-card__price">${formatarMoedaPDV(item.precoVenda)}</div>${semEstoque ? '' : '<span class="pdv-work-add" aria-hidden="true">+</span>'}</div>
       <div class="pdv-card__status${semEstoque ? ' pdv-card__status--danger' : ''}">
         ${escapeHtml(getStatusItem(item))}
       </div>
@@ -931,7 +932,9 @@ function renderCarrinho() {
   const total = calcularTotalCarrinho();
   const qtdItens = pdvCarrinho.reduce((soma, entry) => soma + Number(entry.quantidade || 0), 0);
 
-  if (elQtd) elQtd.textContent = qtdItens > 0 ? `${qtdItens} ite${qtdItens === 1 ? 'm' : 'ns'}` : '';
+  if (elQtd) elQtd.textContent = `${qtdItens} ite${qtdItens === 1 ? 'm' : 'ns'}`;
+  const atalhoDesconto = document.getElementById('pdv-work-desconto');
+  if (atalhoDesconto) atalhoDesconto.disabled = pdvCarrinho.length === 0;
   const mobileBadge = document.getElementById('pdv-mobile-cart-badge');
   if (mobileBadge) mobileBadge.textContent = `${qtdItens} ite${qtdItens === 1 ? 'm' : 'ns'}`;
 
@@ -945,6 +948,8 @@ function renderCarrinho() {
     container.querySelectorAll('.pdv-item-row').forEach(el => el.remove());
     elTotal.textContent = 'R$ 0,00';
     if (elSub) elSub.textContent = 'R$ 0,00';
+    const linhaDesconto = document.getElementById('pdv-desconto-linha');
+    if (linhaDesconto) linhaDesconto.hidden = true;
     btnFin.disabled = true;
     btnFin.classList.remove('pdv-submit--success');
     return;
@@ -968,13 +973,13 @@ function renderCarrinho() {
       <div class="pdv-item-icon">${iconMarkup(config.icon)}</div>
       <div class="pdv-item-content">
         <div class="pdv-item-name">${escapeHtml(entry.item)}</div>
-        <div class="pdv-item-meta">${escapeHtml(entry.variacao)} - ${formatarMoedaPDV(entry.precoUnitarioFinal)} x ${Number(entry.quantidade || 0)}</div>
+        <div class="pdv-item-meta"><span>${escapeHtml(entry.variacao)}</span><span class="pdv-work-unit">${formatarMoedaPDV(entry.precoUnitarioFinal)} / un.</span></div>
         ${resumo ? `<div class="pdv-item-mods">${resumo}</div>` : ''}
       </div>
-      <div class="pdv-item-subtotal">${formatarMoedaPDV(entry.subtotal)}</div>
+      <div class="pdv-work-line-amount"><span class="pdv-work-qty" title="Quantidade">${Number(entry.quantidade || 0)} ×</span><div class="pdv-item-subtotal">${formatarMoedaPDV(entry.subtotal)}</div></div>
       <div class="pdv-item-controls">
-        <button class="pdv-item-btn" onclick="editarItemCarrinhoPDV(${entry.id})" title="Editar item" type="button">${iconMarkup('clipboard')}</button>
-        <button class="pdv-item-btn pdv-item-btn--remove" onclick="removerItemCompleto(${entry.id})" title="Remover item" type="button">x</button>
+        <button class="pdv-item-btn" onclick="editarItemCarrinhoPDV(${entry.id})" title="Editar item" aria-label="Editar item" type="button">${iconMarkup('clipboard')}</button>
+        <button class="pdv-item-btn pdv-item-btn--remove" onclick="removerItemCompleto(${entry.id})" title="Remover item" aria-label="Remover item" type="button">×</button>
       </div>`;
     container.appendChild(row);
   });
@@ -1451,6 +1456,7 @@ function atualizarIndicadorAlternativoPDV() {
     ? 'Próximo item: variação alternativa (ex.: Natural)'
     : 'Próximo item: variação padrão (ex.: Gelada) · F4 troca';
   el.classList.toggle('pdv-indicador--ativo', pdvProximoAlternativo);
+  document.getElementById('pdv-work-variacao')?.setAttribute('aria-pressed', String(pdvProximoAlternativo));
 }
 
 // ── Pagamento: formas, troco e divisão ────────────────────────────────────
@@ -1476,6 +1482,7 @@ function abrirPagamentoPDV() {
   selecionarFormaPDV('DINHEIRO');
   document.getElementById('pdv-pagamento').hidden = false;
   document.getElementById('btn-pdv-finalizar').hidden = true;
+  mostrarPainelPDVMobile('pedido');
   renderPagamentoPDV();
   setTimeout(() => document.getElementById('pdv-pag-recebido')?.focus(), 30);
 }
@@ -1488,6 +1495,7 @@ function cancelarPagamentoPDV() {
   retirarDescontoPDV();
   document.getElementById('pdv-pagamento').hidden = true;
   document.getElementById('btn-pdv-finalizar').hidden = false;
+  mostrarPainelPDVMobile('produtos');
   focarLeituraPDV();
 }
 
@@ -2427,6 +2435,8 @@ function atualizarComandaPDV() {
   const selo = document.getElementById('pdv-comanda-label');
   if (!selo) return;
   selo.hidden = !pdvComandaAtual;
+  const balcao = document.getElementById('pdv-work-balcao');
+  if (balcao) balcao.hidden = !!pdvComandaAtual;
   selo.textContent = pdvComandaAtual ? nomeComandaPDV(pdvComandaAtual) : '';
 }
 
@@ -3095,6 +3105,22 @@ async function salvarMeuPinPDV() {
 }
 
 /** Atalhos do PDV (só com o terminal aberto). */
+// The visible controls reuse the same operations as the keyboard shortcuts.
+// Do not simulate keyboard events or duplicate transaction logic.
+function acionarAtalhoVisualPDV(acao) {
+  if (!document.getElementById('modal-pdv')?.classList.contains('open')) return;
+  if (!document.getElementById('pdv-pagamento')?.hidden) return;
+  if (acao === 'comandas') return abrirComandasPDV();
+  if (acao === 'vendas') return abrirVendasPDV();
+  if (acao === 'cupom') return imprimirConferenciaOuUltimoCupomPDV();
+  if (acao === 'desconto' && pdvCarrinho.length > 0) {
+    abrirPagamentoPDV();
+    setTimeout(() => {
+      if (document.getElementById('modal-pdv')?.classList.contains('open') &&
+          !document.getElementById('pdv-pagamento')?.hidden) abrirDescontoPDV();
+    }, 60);
+  }
+}
 function atalhosPDV(event) {
   const modal = document.getElementById('modal-pdv');
   if (!modal || !modal.classList.contains('open')) return;
@@ -3211,6 +3237,7 @@ window.StockOSPDV = {
   activate() {
     Object.assign(window, {
       abrirPDV,
+      acionarAtalhoVisualPDV,
       mostrarPainelPDVMobile,
       carregarCardapioPDV,
       carregarVariacoesItemPDV,

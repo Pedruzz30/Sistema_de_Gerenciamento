@@ -165,8 +165,29 @@ try {
   // Disabled payment button has reduced opacity; this checks its base palette.
   for (const entry of contrast) assert.ok(entry.opaque && entry.ratio>=4.5, 'Contraste PDV '+entry.fg+': '+entry.ratio);
 
+  assert.equal(await pagina.locator('#pdv-work-balcao').isVisible(),true);
+  assert.equal(await pagina.locator('#pdv-work-desconto').isDisabled(),true);
+  await pagina.locator('.pdv-work-action:has-text("Comandas")').click();
+  await pagina.waitForSelector('#modal-pdv-comandas.open');
+  await pagina.keyboard.press('Escape');
+  await pagina.locator('.pdv-work-action:has-text("Vendas")').click();
+  await pagina.waitForSelector('#modal-pdv-vendas.open');
+  await pagina.keyboard.press('Escape');
+  await pagina.locator('#pdv-work-variacao').click();
+  assert.equal(await pagina.locator('#pdv-work-variacao').getAttribute('aria-pressed'),'true');
+  await pagina.locator('#pdv-work-variacao').click();
+  assert.equal(await pagina.locator('#pdv-work-variacao').getAttribute('aria-pressed'),'false');
+  await pagina.waitForFunction(() => {
+    const grid=document.querySelector('#pdv-produtos-grid');
+    const shell=document.querySelector('#pdv-shell');
+    return grid.clientHeight>=170 && shell.scrollWidth<=shell.clientWidth+1;
+  });
+  await pagina.focus('#pdv-leitura');
   await bipar('2*7891000100103');
   await esperarTexto('#pdv-total', 'R$ 9,00');
+  assert.equal(await pagina.locator('#pdv-work-desconto').isEnabled(),true);
+  await esperarTexto('.pdv-work-qty','2 ×');
+  await esperarTexto('#pdv-carrinho-qtd','2 itens');
   await bipar('7891000101001');
   await esperarTexto('#pdv-total', 'R$ 14,50');
   await pagina.keyboard.press('F10');
@@ -181,6 +202,7 @@ try {
   await pagina.focus('#pdv-leitura');
   await bipar('c7');
   await esperarTexto('#pdv-comanda-label', 'Comanda 7 · Carlos');
+  assert.equal(await pagina.locator('#pdv-work-balcao').isVisible(),false);
   await esperarTexto('#pdv-total', 'R$ 34,00');
   await pagina.keyboard.press('Alt+1');
   await esperarTexto('#pdv-total', 'R$ 44,00');
