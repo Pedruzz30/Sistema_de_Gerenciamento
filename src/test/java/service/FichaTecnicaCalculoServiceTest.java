@@ -181,6 +181,25 @@ class FichaTecnicaCalculoServiceTest {
         SimulacaoPrecoFichaTecnicaService.ResultadoSimulacao simulado =
                 simulacao.simular(versao, 1L, new BigDecimal("55.00"), new BigDecimal("35"));
         assertBigDecimalEquals("44.8571", simulado.precoSugeridoMatematico());
+
+        // Aos R$ 50,00 a contribuição atinge a meta, mas o CMV exige cobrar mais um centavo.
+        var parametros = new SimulacaoPrecoFichaTecnicaService.ParametrosPrecificacao(
+                new BigDecimal("10"), new BigDecimal("4.30"), new BigDecimal("50"));
+        var avancado = simulacao.simularAvancado(
+                versao, 1L, new BigDecimal("50.00"), new BigDecimal("31.3999"), parametros);
+
+        assertTrue(avancado.simulacaoCompleta());
+        assertBigDecimalEquals("22.23", avancado.precoEquilibrioVariavel());
+        assertBigDecimalEquals("50.01", avancado.precoMinimoComercial());
+        assertEquals(List.of(new BigDecimal("50.01"), new BigDecimal("50.90"),
+                        new BigDecimal("50.99"), new BigDecimal("51.00")),
+                avancado.sugestoes().stream().map(SimulacaoPrecoFichaTecnicaService.SugestaoPreco::preco).toList());
+        assertFalse(avancado.avaliacaoPrecoAtual().atendeCmvAlvo());
+        assertTrue(avancado.avaliacaoPrecoAtual().atendeMargemContribuicaoAlvo());
+        for (var sugestao : avancado.sugestoes()) {
+            assertTrue(sugestao.atendeCmvAlvo());
+            assertTrue(sugestao.atendeMargemContribuicaoAlvo());
+        }
     }
 
     @Test

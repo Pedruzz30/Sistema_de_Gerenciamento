@@ -8,15 +8,16 @@ import java.math.RoundingMode;
 import java.util.List;
 import java.util.Objects;
 
+/** Converte o custo por unidade da ficha técnica em sugestões de preço de venda. */
 public class SimulacaoPrecoFichaTecnicaService {
 
     private static final int ESCALA_DINHEIRO = 4;
     private static final BigDecimal CEM = BigDecimal.valueOf(100);
-    private static final BigDecimal ACRESCIMO_COMERCIAL = new BigDecimal("0.90");
-
     private static final int ESCALA_COMERCIAL = 2;
     private static final int ESCALA_PERCENTUAL = 4;
+    private static final int ESCALA_MAXIMA_CUSTO_UNITARIO = 8;
     private static final BigDecimal CENTAVO = new BigDecimal("0.01");
+    private static final BigDecimal ACRESCIMO_COMERCIAL = new BigDecimal("0.90");
     private static final BigDecimal FINAL_90 = new BigDecimal("0.90");
     private static final BigDecimal FINAL_99 = new BigDecimal("0.99");
     private static final BigDecimal LIMITE_VALOR_ENTRADA = new BigDecimal("999999999999.9999");
@@ -27,6 +28,7 @@ public class SimulacaoPrecoFichaTecnicaService {
         this.calculadoraCusto = Objects.requireNonNull(calculadoraCusto, "calculadoraCusto");
     }
 
+    /** Sugere dois preços comerciais com base no CMV, o percentual do preço absorvido pelo custo. */
     @Transactional(readOnly = true)
     public ResultadoSimulacao simular(FichaTecnicaVersao versao,
                                       Long filialId,
@@ -46,16 +48,11 @@ public class SimulacaoPrecoFichaTecnicaService {
             return new ResultadoSimulacao(custo, null, List.of(), false);
         }
 
-        BigDecimal custoUnitario = custo.custoPorUnidadeRendimento();
-        if (custoUnitario == null || custoUnitario.signum() < 0) {
-            throw new IllegalStateException("Custo unitario invalido em ficha com custo completo.");
-        }
-
+        BigDecimal custoUnitario = obterCustoUnitarioCompleto(custo);
         BigDecimal precoSugerido = custoUnitario.multiply(CEM)
                 .divide(cmvAlvoPercentual, ESCALA_DINHEIRO, RoundingMode.HALF_UP);
-        BigDecimal precoComercial = precoSugerido.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal precoAcima = precoComercial.add(ACRESCIMO_COMERCIAL)
-                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal precoComercial = precoSugerido.setScale(ESCALA_COMERCIAL, RoundingMode.HALF_UP);
+        BigDecimal precoAcima = precoComercial.add(ACRESCIMO_COMERCIAL);
 
         return new ResultadoSimulacao(
                 custo,
@@ -66,9 +63,9 @@ public class SimulacaoPrecoFichaTecnicaService {
     }
 
     /**
-     * Simulacao opcional, sem persistencia. Taxas percentuais incidem sobre o preco
-     * bruto de venda. Despesas variaveis unitarias nao devem duplicar custos da ficha.
-     * A margem de contribuicao nao representa lucro liquido nem inclui custos fixos.
+     * Simula preços sem gravar alterações. A taxa incide sobre o preço bruto.
+     * Informe como despesa variável apenas valores ainda fora do custo da ficha.
+     * A margem de contribuição indica quanto da venda sobra para cobrir custos fixos e gerar resultado.
      */
     @Transactional(readOnly = true)
     public ResultadoSimulacaoAvancada simularAvancado(
@@ -92,8 +89,9 @@ public class SimulacaoPrecoFichaTecnicaService {
         if (precoAtual != null) {
             validarValor(precoAtual, ESCALA_DINHEIRO, "PRECO_ATUAL_INVALIDO");
         }
-        BigDecimal restante = CEM.subtract(taxa).subtract(margemAlvo);
-        if (restante.signum() <= 0) {
+        BigDecimal percentualAposTaxa = CEM.subtract(taxa);
+        BigDecimal percentualParaCobrirCustos = percentualAposTaxa.subtract(margemAlvo);
+        if (percentualParaCobrirCustos.signum() <= 0) {
             throw new ErroNegocioException("PRECIFICACAO_INVIAVEL",
                     "A soma das taxas e da margem alvo deve ser menor que 100%.");
         }
@@ -105,46 +103,51 @@ public class SimulacaoPrecoFichaTecnicaService {
             return new ResultadoSimulacaoAvancada(custo, parametros, cmvAlvoPercentual,
                     null, null, null, null, null, List.of(), false);
         }
-        BigDecimal custoUnitario = custo.custoPorUnidadeRendimento();
-        if (custoUnitario == null || custoUnitario.signum() < 0) {
-            throw new IllegalStateException("Custo unitario invalido em ficha com custo completo.");
-        }
-        validarValor(custoUnitario, 8, "CUSTO_UNITARIO_INVALIDO");
+        BigDecimal custoUnitario = obterCustoUnitarioCompleto(custo);
+        validarValor(custoUnitario, ESCALA_MAXIMA_CUSTO_UNITARIO, "CUSTO_UNITARIO_INVALIDO");
         BigDecimal custoVariavel = custoUnitario.add(despesa);
         BigDecimal numeradorCmv = custoUnitario.multiply(CEM);
         BigDecimal numeradorContribuicao = custoVariavel.multiply(CEM);
         BigDecimal precoCmv = numeradorCmv.divide(cmvAlvoPercentual,
                 ESCALA_DINHEIRO, RoundingMode.HALF_UP);
-        BigDecimal precoContribuicao = numeradorContribuicao.divide(restante,
+        BigDecimal precoContribuicao = numeradorContribuicao.divide(percentualParaCobrirCustos,
                 ESCALA_DINHEIRO, RoundingMode.HALF_UP);
-        BigDecimal pontoEquilibrio = numeradorContribuicao.divide(CEM.subtract(taxa),
-                ESCALA_COMERCIAL, RoundingMode.CEILING).max(CENTAVO);
+        BigDecimal pontoEquilibrio = precoEmCentavos(numeradorContribuicao, percentualAposTaxa);
 
-        // Arredonda diretamente das razoes exatas: nao usa o preco matematico ja arredondado.
-        BigDecimal minimo = numeradorCmv.divide(cmvAlvoPercentual,
-                ESCALA_COMERCIAL, RoundingMode.CEILING)
-                .max(numeradorContribuicao.divide(restante,
-                        ESCALA_COMERCIAL, RoundingMode.CEILING))
-                .max(CENTAVO);
+        // Cada meta impõe um piso. Arredondar o cálculo exato para cima preserva a meta ao cobrar em centavos.
+        BigDecimal minimo = precoEmCentavos(numeradorCmv, cmvAlvoPercentual)
+                .max(precoEmCentavos(numeradorContribuicao, percentualParaCobrirCustos));
+        BigDecimal precoInteiro = minimo.setScale(0, RoundingMode.CEILING).setScale(ESCALA_COMERCIAL);
 
         List<SugestaoPreco> sugestoes = List.of(
                 avaliar(EstrategiaPreco.MINIMO_COMERCIAL, minimo, custoUnitario,
-                        despesa, taxa, cmvAlvoPercentual, margemAlvo),
+                        parametros, cmvAlvoPercentual),
                 avaliar(EstrategiaPreco.FINAL_90, precoComFinal(minimo, FINAL_90), custoUnitario,
-                        despesa, taxa, cmvAlvoPercentual, margemAlvo),
+                        parametros, cmvAlvoPercentual),
                 avaliar(EstrategiaPreco.FINAL_99, precoComFinal(minimo, FINAL_99), custoUnitario,
-                        despesa, taxa, cmvAlvoPercentual, margemAlvo),
-                avaliar(EstrategiaPreco.INTEIRO_ACIMA, minimo.setScale(0, RoundingMode.CEILING)
-                        .setScale(ESCALA_COMERCIAL), custoUnitario,
-                        despesa, taxa, cmvAlvoPercentual, margemAlvo));
+                        parametros, cmvAlvoPercentual),
+                avaliar(EstrategiaPreco.INTEIRO_ACIMA, precoInteiro, custoUnitario,
+                        parametros, cmvAlvoPercentual));
 
         SugestaoPreco avaliacaoAtual = precoAtual != null && precoAtual.signum() > 0
                 ? avaliar(EstrategiaPreco.PRECO_ATUAL, precoAtual, custoUnitario,
-                        despesa, taxa, cmvAlvoPercentual, margemAlvo)
+                        parametros, cmvAlvoPercentual)
                 : null;
         return new ResultadoSimulacaoAvancada(custo, parametros, cmvAlvoPercentual,
                 precoCmv, precoContribuicao, pontoEquilibrio, minimo,
                 avaliacaoAtual, sugestoes, true);
+    }
+
+    private static BigDecimal obterCustoUnitarioCompleto(CustoFichaTecnicaResultado custo) {
+        BigDecimal custoUnitario = custo.custoPorUnidadeRendimento();
+        if (custoUnitario == null || custoUnitario.signum() < 0) {
+            throw new IllegalStateException("Custo unitario invalido em ficha com custo completo.");
+        }
+        return custoUnitario;
+    }
+
+    private static BigDecimal precoEmCentavos(BigDecimal numerador, BigDecimal percentual) {
+        return numerador.divide(percentual, ESCALA_COMERCIAL, RoundingMode.CEILING).max(CENTAVO);
     }
 
     private static BigDecimal precoComFinal(BigDecimal minimo, BigDecimal finalDesejado) {
@@ -153,14 +156,14 @@ public class SimulacaoPrecoFichaTecnicaService {
     }
 
     private static SugestaoPreco avaliar(EstrategiaPreco estrategia, BigDecimal preco,
-            BigDecimal custo, BigDecimal despesa, BigDecimal taxa,
-            BigDecimal cmvAlvo, BigDecimal margemAlvo) {
-        // Divisao por 100 exata. Arredondamento apenas para os valores de exibicao.
-        BigDecimal valorTaxa = preco.multiply(taxa).movePointLeft(2);
-        BigDecimal contribuicao = preco.subtract(custo).subtract(despesa).subtract(valorTaxa);
+            BigDecimal custo, ParametrosPrecificacao parametros, BigDecimal cmvAlvo) {
+        BigDecimal valorTaxa = preco.multiply(parametros.taxaSobreVendaPercentual()).movePointLeft(2);
         BigDecimal lucroBruto = preco.subtract(custo);
+        BigDecimal contribuicao = lucroBruto.subtract(parametros.despesaVariavelUnitaria()).subtract(valorTaxa);
+        // Compara os valores exatos para decidir se o preço atende às metas. Arredonda só na exibição.
         boolean atendeCmv = custo.multiply(CEM).compareTo(preco.multiply(cmvAlvo)) <= 0;
-        boolean atendeMargem = contribuicao.multiply(CEM).compareTo(preco.multiply(margemAlvo)) >= 0;
+        boolean atendeMargem = contribuicao.multiply(CEM)
+                .compareTo(preco.multiply(parametros.margemContribuicaoAlvoPercentual())) >= 0;
         return new SugestaoPreco(estrategia, preco, moeda(valorTaxa), moeda(lucroBruto),
                 moeda(contribuicao), percentual(custo, preco), percentual(lucroBruto, preco),
                 percentual(contribuicao, preco), atendeCmv, atendeMargem,
@@ -195,7 +198,7 @@ public class SimulacaoPrecoFichaTecnicaService {
         PRECO_ATUAL, MINIMO_COMERCIAL, FINAL_90, FINAL_99, INTEIRO_ACIMA
     }
 
-    /** Use zero para taxas/despesas inexistentes e para margem alvo de equilibrio. */
+    /** Use zero quando não houver taxa ou despesa, ou quando a meta for o equilíbrio. */
     public record ParametrosPrecificacao(
             BigDecimal taxaSobreVendaPercentual,
             BigDecimal despesaVariavelUnitaria,
