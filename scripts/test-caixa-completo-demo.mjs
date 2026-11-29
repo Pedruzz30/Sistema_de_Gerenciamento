@@ -22,9 +22,21 @@ const bipar = async codigo => {
 };
 
 try {
-  // A demonstração de sempre continua, com o atalho para o caixa completo.
+  // Menu principal e links antigos abrem a mesma tela canônica.
   await pagina.goto(`${BASE}/dashboard.html`, { waitUntil: 'domcontentloaded' });
-  await pagina.click('.caixa-completo-entry a');
+  await pagina.locator('#nav-items a[href="/comandas.html"]').click();
+  await pagina.waitForURL('**/caixa-completo/comandas.html', { waitUntil: 'domcontentloaded' });
+  await pagina.locator('.comanda-cartao', { hasText: 'Comanda 7' }).waitFor();
+  await pagina.goto(`${BASE}/comandas-demo.html`, { waitUntil: 'domcontentloaded' });
+  await pagina.waitForURL('**/caixa-completo/comandas.html', { waitUntil: 'domcontentloaded' });
+  await pagina.locator('.comanda-cartao', { hasText: 'Comanda 7' }).waitFor();
+  await pagina.goto(`${BASE}/dashboard.html`, { waitUntil: 'domcontentloaded' });
+  await pagina.locator('.caixa-completo-entry a[href="/caixa-completo/comandas.html"]').click();
+  await pagina.waitForURL('**/caixa-completo/comandas.html', { waitUntil: 'domcontentloaded' });
+  await pagina.locator('.comanda-cartao', { hasText: 'Comanda 7' }).waitFor();
+  // O PDV simplificado permanece separado e o atalho de caixa completo continua.
+  await pagina.goto(`${BASE}/dashboard.html`, { waitUntil: 'domcontentloaded' });
+  await pagina.click('.caixa-completo-entry a[href="/caixa-completo/"]');
   await pagina.waitForURL('**/caixa-completo/caixas.html', { waitUntil: 'domcontentloaded' });
   await pagina.waitForSelector('#caixa-completo-faixa');
   assert.deepEqual(await pagina.locator('#nav-items a').allTextContents().then(l => l.map(t => t.replace(/\s+/g, ' ').trim())),

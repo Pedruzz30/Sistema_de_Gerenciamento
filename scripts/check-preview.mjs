@@ -15,7 +15,7 @@ assert.equal(await readFile('src/main/resources/static/js/dashboard.js','utf8'),
   await readFile('dist-preview/js/dashboard.js','utf8'),
   'Dashboard JS must come from canonical frontend');
 assert.equal(original.slice(original.indexOf('<body')),
-  html.slice(html.indexOf('<body')).replace(/<div class="comandas-demo-entry"[\s\S]*?<\/div>/, '').replace(/<div class="caixa-completo-entry"[\s\S]*?<\/div>/, ''),
+  html.slice(html.indexOf('<body')).replace(/<div class="caixa-completo-entry"[\s\S]*?<\/div>/, ''),
   'Dashboard body must remain canonical, except the mock-only shortcut');
 assert.ok(html.includes('/js/preview-scale.js'),'Scale fixture injection absent');
 assert.ok(html.includes('/js/preview-beverages.js'),'Beverage fixture injection absent');
@@ -47,17 +47,25 @@ const palette=await readFile('dist-preview/css/palette-original.css','utf8');
 assert.ok(palette.includes('--paper: oklch('));
 assert.ok(palette.includes('--accent: oklch('));
 assert.ok(!html.includes('Turno ativo · 26 abr 2026'),'Stale dashboard date');
-const demoComandas=await readFile('dist-preview/comandas-demo.html','utf8');
+const demoComandas=await readFile('dist-preview/comandas-legado.html','utf8');
 assert.match(demoComandas,/comandas-demo-model.js/);
-assert.match(html,/comandas-demo-entry/);
+assert.doesNotMatch(html,/comandas-demo-entry|href="\/comandas-demo\.html"/,'Não divulgar o simulador legado como tela principal');
 assert.doesNotMatch(original,/comandas-demo-entry/);
 const routes=await readFile('dist-preview/_redirects','utf8');
 assert.match(routes,/^\/dashboard \/dashboard.html 200$/m);
 assert.match(routes,/^\/estoque \/estoque.html 200$/m);
-assert.match(routes,/^\/comandas-demo \/comandas-demo.html 200$/m);
-// O "Comandas" do menu (página do sistema real) leva às comandas demonstrativas.
-assert.match(await readFile('dist-preview/comandas.html','utf8'),/comandas-demo\.html/);
-assert.match(routes,/^\/comandas \/comandas-demo.html 200$/m);
+// Menu, links antigos e rotas curtas devem chegar ao mesmo simulador completo.
+for (const alias of ['comandas.html','comandas-demo.html']) {
+  const redirect=await readFile('dist-preview/'+alias,'utf8');
+  assert.match(redirect,/location\.replace\("\/caixa-completo\/comandas\.html"\)/);
+  assert.doesNotMatch(redirect,/comandas-demo-model\.js/);
+}
+assert.match(routes,/^\/comandas-demo \/caixa-completo\/comandas\.html 302$/m);
+assert.match(routes,/^\/comandas \/caixa-completo\/comandas\.html 302$/m);
+assert.match(routes,/^\/comandas-legado \/comandas-legado\.html 200$/m);
+const caixaPreview=await readFile('dist-preview/caixas.html','utf8');
+assert.doesNotMatch(caixaPreview,/comandas-demo-entry|href="\/comandas-demo\.html"/);
+assert.match(caixaPreview,/href="\/caixa-completo\/comandas\.html"/);
 // Caixa completo: as telas reais com o servidor simulado, numa pasta à parte.
 for (const pagina of ['caixas.html','comandas.html']) {
   const completo = await readFile(join('dist-preview','caixa-completo',pagina),'utf8');
