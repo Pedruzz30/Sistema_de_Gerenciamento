@@ -70,7 +70,7 @@
       <div class="comandas-layout">
         <section class="table-card comandas-lista-card" aria-label="Comandas abertas">
           <div class="table-header">
-            <div class="comandas-list-heading"><div><h2 class="table-title">Comandas abertas</h2><p>Selecione uma comanda para conferir o consumo.</p></div><span class="table-count" id="comandas-contagem">—</span></div>
+            <div class="comandas-list-heading"><div class="comandas-list-title"><span class="comandas-heading-icon" aria-hidden="true"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3"/></svg></span><div><h2 class="table-title">Comandas abertas</h2><p>Selecione uma comanda para conferir o consumo.</p></div></div><span class="table-count" id="comandas-contagem">—</span></div>
             <div class="comandas-search-wrap"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input class="input comandas-busca" type="search" id="comandas-busca" placeholder="Buscar por número ou nome do cliente" autocomplete="off" aria-label="Buscar comanda pelo número ou pelo nome do cliente"></div>
             <div class="comandas-filters" role="group" aria-label="Filtrar comandas">
               <button type="button" data-comandas-filter="all" aria-pressed="true">Todas <span data-comandas-count="all">—</span></button>
@@ -82,8 +82,8 @@
             <div class="comandas-list-tools">
               <label for="comandas-ordenacao">Ordenar por <select id="comandas-ordenacao" class="input"><option value="numero">Número</option><option value="antiga">Mais antigas</option><option value="recente">Mais recentes</option><option value="maior">Maior consumo</option><option value="menor">Menor consumo</option><option value="cliente">Nome do cliente</option></select></label>
               <div class="comandas-view" role="group" aria-label="Modo de visualização">
-                <button type="button" data-comandas-view="cards" aria-pressed="true">Cartões</button>
-                <button type="button" data-comandas-view="list" aria-pressed="false">Lista</button>
+                <button type="button" data-comandas-view="cards" aria-pressed="true"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Cartões</button>
+                <button type="button" data-comandas-view="list" aria-pressed="false"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Lista</button>
               </div>
             </div>
           </div>
@@ -93,9 +93,9 @@
           </div>
           <div class="comandas-pagination" id="comandas-pagination" hidden><button type="button" class="btn btn-secondary btn-sm" id="comandas-anterior">Anterior</button><span id="comandas-pagina"></span><button type="button" class="btn btn-secondary btn-sm" id="comandas-proxima">Próxima</button></div>
           <div class="comandas-insights" aria-label="Indicadores complementares">
-            <div><span>Consumo médio por comanda com itens</span><strong id="comandas-ticket-medio">—</strong></div>
-            <div><span>Tempo médio em aberto</span><strong id="comandas-tempo-medio">—</strong></div>
-            <div><span>Maior consumo em aberto</span><strong id="comandas-maior-consumo">—</strong></div>
+            <div class="comandas-insight"><span class="comandas-insight-icon" aria-hidden="true"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="7" rx="5" ry="2.5"/><path d="M4 7v4c0 1.4 2.2 2.5 5 2.5M4 11v4c0 1.4 2.2 2.5 5 2.5"/><ellipse cx="15" cy="13" rx="5" ry="2.5"/><path d="M10 13v4c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5v-4"/></svg></span><div><span>Consumo médio por comanda com itens</span><strong id="comandas-ticket-medio">—</strong></div></div>
+            <div class="comandas-insight"><span class="comandas-insight-icon" aria-hidden="true"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div><span>Tempo médio em aberto</span><strong id="comandas-tempo-medio">—</strong></div></div>
+            <div class="comandas-insight"><span class="comandas-insight-icon" aria-hidden="true"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 6-6 4 4 8-9M15 6h6v6"/></svg></span><div><span>Maior consumo em aberto</span><strong id="comandas-maior-consumo">—</strong></div></div>
           </div>
         </section>
 

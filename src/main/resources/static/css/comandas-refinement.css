@@ -108,3 +108,66 @@ body.comandas-page .comandas-pdv-note {line-height:1.5;}
   body.comandas-page .app .comandas-grade[data-view="list"] .comanda-cartao,body.comandas-page .app.stockos-shell-v2 .comandas-grade[data-view="list"] .comanda-cartao {grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
   body.comandas-page .comandas-grade[data-view="list"] .comanda-cartao__top {grid-column:1/-1;}
 }
+
+/* Comandas abertas — cartões e indicadores compactos, com largura adaptada à quantidade. */
+body.comandas-page .app .comandas-lista-card .table-header {margin:0;gap:12px;padding:18px;}
+body.comandas-page .comandas-list-title {display:flex;align-items:center;gap:12px;min-width:0;}
+body.comandas-page :is(.comandas-heading-icon,.comanda-card-icon,.comanda-balance-icon,.comandas-insight-icon) {display:inline-grid;place-items:center;flex-shrink:0;background:var(--accent-soft);color:var(--accent-ink);border-radius:9px;}
+body.comandas-page .comandas-heading-icon {width:40px;height:40px;}
+body.comandas-page .comandas-heading-icon svg {width:23px;height:23px;}
+body.comandas-page .comandas-list-heading {align-items:center;}
+body.comandas-page .comandas-list-heading .table-count {display:inline-flex;align-items:center;gap:6px;padding:5px 10px;background:var(--paper-sunk);border:1px solid var(--rule);border-radius:999px;}
+body.comandas-page .comandas-filters button {gap:8px;border-radius:8px;font-size:12px;}
+body.comandas-page .comandas-filters button>span {display:inline-grid;place-items:center;min-width:22px;height:21px;padding:0 5px;border-radius:99px;background:var(--paper-sunk);color:var(--ink-2);font-weight:650;}
+body.comandas-page .comandas-filters button[aria-pressed="true"]>span {background:var(--accent-soft-2,var(--paper-raised));color:var(--accent-ink);}
+body.comandas-page .comandas-view {gap:0;padding:3px;border:1px solid var(--rule);border-radius:9px;background:var(--paper-sunk);}
+body.comandas-page .comandas-view button {border:1px solid transparent;background:transparent;min-height:32px;border-radius:6px;}
+body.comandas-page .comandas-view button[aria-pressed="true"] {background:var(--paper-raised);border-color:var(--rule-strong);color:var(--accent-ink);}
+body.comandas-page .comandas-view button svg {width:15px;height:15px;flex-shrink:0;}
+body.comandas-page .app .comandas-grade[data-view="cards"],body.comandas-page .app.stockos-shell-v2 .comandas-grade[data-view="cards"] {grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));min-height:0;gap:12px;padding:16px 18px;}
+body.comandas-page .comandas-grade[data-view="cards"]>.comanda-cartao:only-child {max-width:440px;width:100%;}
+body.comandas-page .app .comanda-cartao {position:relative;border-left:3px solid var(--accent);min-height:0;gap:12px;padding:15px;background:var(--paper-raised);border-radius:10px;}
+body.comandas-page .app .comanda-cartao:hover,body.comandas-page .app .comanda-cartao--ativa,body.comandas-page .app.stockos-shell-v2 .comanda-cartao--ativa {background:var(--paper-raised);border-color:var(--accent);box-shadow:0 0 0 1px var(--accent);}
+body.comandas-page .comanda-cartao:has(.comanda-cartao__status[data-kind="empty"]):not(.comanda-cartao--ativa):not(:hover) {border-left-color:var(--rule-strong);}
+body.comandas-page .app .comanda-cartao__numero {display:inline-flex;align-items:center;gap:8px;font-size:13px;min-width:0;}
+body.comandas-page .comanda-card-icon {width:28px;height:28px;}
+body.comandas-page .comanda-card-icon svg {width:17px;height:17px;}
+body.comandas-page .app .comanda-cartao__cliente {font-size:17px;line-height:1.3;font-weight:700;}
+body.comandas-page .comanda-cartao__balance {display:flex;align-items:center;gap:10px;background:var(--paper-sunk);border-radius:8px;padding:10px;margin-top:0;min-width:0;}
+body.comandas-page .comanda-balance-icon {width:32px;height:32px;}
+body.comandas-page .comanda-balance-icon svg {width:21px;height:21px;}
+body.comandas-page .comanda-balance-copy {display:grid;gap:3px;min-width:0;}
+body.comandas-page .comanda-balance-copy>span {font-size:11px;color:var(--ink-3);}
+body.comandas-page .app .comanda-cartao__total {font-size:clamp(20px,1.9vw,26px);line-height:1.1;color:var(--ink);font-weight:750;}
+body.comandas-page .app .comanda-cartao__info {gap:9px;padding-top:10px;flex-wrap:wrap;}
+body.comandas-page :is(.comanda-info-items,.comanda-cartao__age) {display:inline-flex;align-items:center;gap:5px;min-width:0;}
+body.comandas-page .comanda-cartao__info svg {width:15px;height:15px;flex-shrink:0;}
+body.comandas-page .comanda-cartao__arrow {display:grid;place-items:center;width:29px;height:29px;flex:0 0 29px;background:var(--accent-soft);border-radius:7px;}
+body.comandas-page .comanda-cartao__arrow svg {width:18px;height:18px;}
+body.comandas-page .app .comandas-grade[data-view="list"],body.comandas-page .app.stockos-shell-v2 .comandas-grade[data-view="list"] {min-height:0;}
+body.comandas-page .comandas-grade[data-view="list"] .comanda-cartao__balance {padding:8px;gap:7px;}
+body.comandas-page .comandas-grade[data-view="list"] .comanda-balance-icon {display:none;}
+body.comandas-page .comandas-grade[data-view="list"] .comanda-cartao__total {font-size:20px;}
+body.comandas-page .comandas-list-footer {padding:10px 18px;}
+body.comandas-page .comandas-insights {gap:9px;padding:12px 18px 16px;background:var(--paper-raised);}
+body.comandas-page .comandas-insights>.comandas-insight {display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid var(--rule);border-radius:9px;background:var(--paper);}
+body.comandas-page .comandas-insight>div {display:grid;gap:5px;min-width:0;}
+body.comandas-page .comandas-insight-icon {width:33px;height:33px;}
+body.comandas-page .comandas-insight-icon svg {width:20px;height:20px;}
+body.comandas-page .comandas-insight:nth-child(2) .comandas-insight-icon {background:var(--ok-soft);color:var(--green-text,var(--ok));}
+body.comandas-page .comandas-insights strong {font-size:clamp(16px,1.6vw,21px);line-height:1.2;}
+@media(max-width:760px) {
+ body.comandas-page .app .comandas-lista-card .table-header {padding:14px;gap:10px;}
+ body.comandas-page .comandas-view button {min-height:44px;}
+ body.comandas-page .app .comandas-grade[data-view="cards"],body.comandas-page .app.stockos-shell-v2 .comandas-grade[data-view="cards"] {padding:12px;gap:10px;}
+ body.comandas-page .comandas-insights {padding:12px;gap:8px;}
+ body.comandas-page .comandas-insights>.comandas-insight {padding:10px;align-items:center;}
+ body.comandas-page .comandas-heading-icon {width:34px;height:34px;}
+ body.comandas-page .comandas-heading-icon svg {width:20px;height:20px;}
+}
+@media(max-width:520px) {
+ body.comandas-page .app .comandas-grade[data-view="cards"],body.comandas-page .app.stockos-shell-v2 .comandas-grade[data-view="cards"] {grid-template-columns:minmax(0,1fr);}
+ body.comandas-page .comandas-grade[data-view="cards"]>.comanda-cartao:only-child {max-width:none;}
+ body.comandas-page .comandas-list-title {gap:8px;}
+ body.comandas-page .comandas-list-heading .table-count {font-size:10px;padding:4px 6px;}
+}

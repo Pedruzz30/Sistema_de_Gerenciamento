@@ -35,6 +35,18 @@ try {
   });
   assert.ok(await pagina.evaluate(() => document.querySelector('.main-body.content').clientWidth >= document.querySelector('.main.page').clientWidth * .94));
   assert.ok(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  // Cartões ocupam a largura disponível, sem coluna vazia artificial.
+  assert.equal(await pagina.locator('.comanda-card-icon svg').count(),2);
+  assert.equal(await pagina.locator('.comanda-balance-icon svg').count(),2);
+  assert.equal(await pagina.locator('.comandas-insight-icon svg').count(),3);
+  assert.ok(await pagina.evaluate(() => {
+    const grade=document.querySelector('#comandas-grade');
+    const cards=[...grade.querySelectorAll('.comanda-cartao')];
+    if(cards.length!==2)return false;
+    const rect=grade.getBoundingClientRect(),last=cards[1].getBoundingClientRect();
+    const pad=parseFloat(getComputedStyle(grade).paddingRight);
+    return Math.abs(rect.right-last.right-pad)<3;
+  }), 'Cartões preenchem a grade');
   // Filtros, ordenação e modos operam sobre dados reais do simulador.
   await pagina.locator('[data-comandas-filter="vazias"]').click();
   assert.equal(await pagina.locator('.comanda-cartao').count(),0);
