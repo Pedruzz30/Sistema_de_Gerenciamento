@@ -268,9 +268,14 @@ class PdvBalcaoApiIntegrationTest {
                 "vendaOrigemId", vendaOrigem, "itens", List.of(Map.of("itemId", item, "quantidade", "1"))), caixa)
                 .getStatusCode().is4xxClientError(), "Para a própria comanda é recusado");
 
-        // Juntar: o resto vai inteiro e a comanda de origem fecha.
-        JsonNode juntar = json(assertOk(post("/api/comandas/" + destino + "/transferir", Map.of(
-                "vendaOrigemId", vendaOrigem, "itens", List.of(Map.of("itemId", item, "quantidade", "2"))), caixa)));
+        // Juntar: o resto vai inteiro e a comanda de origem fecha. Reenvio devolve o recibo original.
+        String rota = "/api/comandas/" + destino + "/transferir";
+        var corpo = Map.of("vendaOrigemId", vendaOrigem, "itens", List.of(Map.of("itemId", item, "quantidade", "2")));
+        String chave = "comanda-transferir-" + vendaOrigem;
+        JsonNode juntar = json(assertOk(postIdempotente(rota, corpo, caixa, chave)));
+        assertEquals(juntar, json(assertOk(postIdempotente(rota, corpo, caixa, chave))));
+        assertTrue(postIdempotente(rota, Map.of("vendaOrigemId", vendaOrigem, "itens",
+                List.of(Map.of("itemId", item, "quantidade", "1"))), caixa, chave).getStatusCode().is4xxClientError());
         assertTrue(juntar.path("origemVazia").asBoolean());
         assertEquals(origem, juntar.path("comandaOrigemFechada").asInt());
         assertBig("15", totalComanda(destino));
@@ -322,8 +327,20 @@ class PdvBalcaoApiIntegrationTest {
         assertBig("10", totalComanda(numero));
 
         // O gerente no caixa tira o resto sem pedir senha; vazia, a comanda fecha.
-        JsonNode resto = json(assertOk(post("/api/comandas/" + numero + "/retirar", Map.of(
-                "itens", List.of(Map.of("itemId", item, "quantidade", "2")), "motivo", "Cliente desistiu"), gerente)));
+        String rota = "/api/comandas/" + numero + "/retirar";
+        var corpo = Map.of("vendaOrigemId", venda, "itens", List.of(Map.of("itemId", item, "quantidade", "2")),
+                "motivo", "Cliente desistiu");
+        String chave = "comanda-retirar-" + venda;
+        JsonNode resto = json(assertOk(postIdempotente(rota, corpo, gerente, chave)));
+        assertEquals(resto, json(assertOk(postIdempotente(rota, corpo, gerente, chave))));
+        assertTrue(postIdempotente(rota, corpo, caixa, chave).getStatusCode().is4xxClientError(),
+                "Reenvio nao dispensa autorizacao");
+        long nova = json(assertOk(post("/api/comandas/" + numero + "/abrir", Map.of(), gerente))).path("vendaId").asLong();
+        assertTrue(nova != venda);
+        assertEquals(resto, json(assertOk(postIdempotente(rota, corpo, gerente, chave))));
+        assertTrue(postIdempotente(rota, corpo, gerente, chave + "-nova").getStatusCode().is4xxClientError());
+        assertBig("0", totalComanda(numero));
+        assertOk(delete("/api/comandas/" + numero, gerente));
         assertTrue(resto.path("comandaFechada").asBoolean());
         assertEquals(null, totalComanda(numero), "A comanda vazia sai da lista");
         assertVendaDeComandaEncerrada(venda, gelada);

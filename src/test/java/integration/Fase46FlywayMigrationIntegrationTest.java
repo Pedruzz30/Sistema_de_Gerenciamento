@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class Fase46FlywayMigrationIntegrationTest {
 
-    private static final String VERSAO_ATUAL_SCHEMA = "20261112.01";
+    private static final String VERSAO_ATUAL_SCHEMA = "20261129.01";
 
     @Test
     void bancoVazioExecutaFlywayEHibernateValidate() throws Exception {

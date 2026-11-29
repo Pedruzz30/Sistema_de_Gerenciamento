@@ -41,6 +41,9 @@ public class RegistroIdempotencia {
     @Column(name = "payload_hash", nullable = false, length = 128)
     private String payloadHash;
 
+    @Column(name = "resultado_json", length = 2048)
+    private String resultadoJson;
+
     @Column(name = "recurso_id")
     private Long recursoId;
 
@@ -144,6 +147,7 @@ private RegistroIdempotencia(long id,
                 getStatus()
         );
         copia.criadoEm = criadoEm;
+        copia.resultadoJson = resultadoJson;
         return copia;
     }
 
@@ -152,6 +156,15 @@ private RegistroIdempotencia(long id,
         this.recursoId = recursoId;
         this.status = StatusRegistroIdempotencia.CONCLUIDA;
     }
+
+    public void concluirComResultado(Long recursoId, String resultadoJson) {
+        validar(resultadoJson != null && !resultadoJson.isBlank() && resultadoJson.length() <= 2048,
+                "Resultado da operacao idempotente invalido.");
+        concluir(recursoId);
+        this.resultadoJson = resultadoJson;
+    }
+
+    public String getResultadoJson() { return resultadoJson; }
 
     /** Verifica se uma nova tentativa usa os mesmos dados da operação original. */
     public boolean mesmoPayload(String outroHash) {

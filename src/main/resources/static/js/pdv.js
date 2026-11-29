@@ -1861,7 +1861,7 @@ async function confirmarTransferenciaPDV() {
     const origem = pdvComandaAtual;
     const resp = await fetch(`/api/comandas/${destino}/transferir`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': gerarIdempotencyKeyPDV('transferir') },
       body: JSON.stringify({ vendaOrigemId, itens: itens.map(({itemId,quantidade})=>({itemId,quantidade})) })
     });
     if (!resp.ok) {
@@ -2258,8 +2258,8 @@ async function confirmarRetiradaPDV() {
   try {
     const resp = await fetch(`/api/comandas/${numero}/retirar`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(corpo)
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': gerarIdempotencyKeyPDV('retirar') },
+      body: JSON.stringify({ ...corpo, vendaOrigemId })
     });
     if (!resp.ok) {
       if (!recusaClaraComandaPDV(resp.status)) { avisarMutacaoIncertaPDV('retirar'); return; }

@@ -23,6 +23,12 @@ public class ComandaController {
 
     private final ComandaService comandaService;
     private final UsuarioRepository usuarioRepository;
+    private service.ComandaIdempotenciaService comandaIdempotenciaService;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setComandaIdempotenciaService(service.ComandaIdempotenciaService servico) {
+        this.comandaIdempotenciaService = servico;
+    }
 
     public ComandaController(ComandaService comandaService, UsuarioRepository usuarioRepository) {
         this.comandaService = comandaService;
@@ -93,6 +99,7 @@ public class ComandaController {
     public ResponseEntity<ComandaService.Transferencia> transferir(
             @PathVariable int numero,
             @org.springframework.web.bind.annotation.RequestBody TransferirRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String chave,
             @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {
         Usuario usuario = operador(ruHeader);
         if (request == null || request.vendaOrigemId() == null) {
@@ -100,6 +107,9 @@ public class ComandaController {
         }
         List<ComandaService.ItemTransferido> itens = request.itens() == null ? List.of()
                 : request.itens().stream().map(i -> i == null ? null : new ComandaService.ItemTransferido(i.itemId(), i.quantidade())).toList();
+        if (chave != null) {
+            return ResponseEntity.ok(comandaIdempotenciaService.transferir(usuario, numero, request.vendaOrigemId(), itens, chave));
+        }
         return ResponseEntity.ok(comandaService.transferir(usuario, numero, request.vendaOrigemId(), itens));
     }
 
@@ -117,6 +127,7 @@ public class ComandaController {
     public ResponseEntity<ComandaService.Retirada> retirar(
             @PathVariable int numero,
             @org.springframework.web.bind.annotation.RequestBody RetirarRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String chave,
             @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {
         Usuario usuario = operador(ruHeader);
         if (request == null) {
@@ -124,12 +135,20 @@ public class ComandaController {
         }
         List<ComandaService.ItemRetirado> itens = request.itens() == null ? List.of()
                 : request.itens().stream().map(i -> i == null ? null : new ComandaService.ItemRetirado(i.itemId(), i.quantidade())).toList();
-        return ResponseEntity.ok(comandaService.retirar(usuario, resolverAutorizador(request.autorizacao()),
-                numero, itens, request.motivo()));
+        Usuario autorizador = resolverAutorizador(request.autorizacao());
+        if (chave != null) {
+            if (request.vendaOrigemId() == null) {
+                throw new IllegalArgumentException("Informe a venda original da retirada.");
+            }
+            return ResponseEntity.ok(comandaIdempotenciaService.retirar(usuario, autorizador, numero,
+                    request.vendaOrigemId(), itens, request.motivo(), chave));
+        }
+        return ResponseEntity.ok(comandaService.retirar(usuario, autorizador,
+                numero, itens, request.motivo(), request.vendaOrigemId()));
     }
 
     public record RetirarRequest(List<ItemTransferirRequest> itens, String motivo,
-                                 CaixaController.AutorizacaoRequest autorizacao) {}
+                                 CaixaController.AutorizacaoRequest autorizacao, Long vendaOrigemId) {}
 
     private Usuario resolverAutorizador(CaixaController.AutorizacaoRequest autorizacao) {
         if (autorizacao == null || autorizacao.nome() == null || autorizacao.nome().isBlank()

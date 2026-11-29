@@ -361,6 +361,12 @@ public class ComandaService {
      */
     @Transactional
     public Retirada retirar(Usuario operador, Usuario autorizador, int numero, List<ItemRetirado> itens, String motivo) {
+        return retirar(operador, autorizador, numero, itens, motivo, null);
+    }
+
+    @Transactional
+    public Retirada retirar(Usuario operador, Usuario autorizador, int numero, List<ItemRetirado> itens,
+                            String motivo, Long vendaEsperadaId) {
         Usuario responsavel = responsavelRetirada(operador, autorizador);
         String motivoLimpo = motivo == null ? "" : motivo.trim().replaceAll("\\s+", " ");
         if (motivoLimpo.length() < 3) {
@@ -374,6 +380,9 @@ public class ComandaService {
         Comanda comanda = comandaRepository.buscarAbertaPorNumero(numero)
                 .orElseThrow(() -> new ErroNegocioException("COMANDA_NAO_ENCONTRADA", "Nao ha comanda aberta com o numero " + numero + "."));
         long vendaId = comanda.getVendaId();
+        if (vendaEsperadaId != null && vendaEsperadaId != vendaId) {
+            throw new ErroNegocioException("COMANDA_ALTERADA", "A comanda pertence a outra venda. Atualize antes de retirar.");
+        }
         Venda venda = travarRascunho(vendaId);
         if (vendaItemService == null) {
             throw new IllegalStateException("Retirada de itens indisponivel.");
