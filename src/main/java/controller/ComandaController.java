@@ -99,7 +99,7 @@ public class ComandaController {
             throw new IllegalArgumentException("Informe de onde vêm os itens.");
         }
         List<ComandaService.ItemTransferido> itens = request.itens() == null ? List.of()
-                : request.itens().stream().map(i -> new ComandaService.ItemTransferido(i.itemId(), i.quantidade())).toList();
+                : request.itens().stream().map(i -> i == null ? null : new ComandaService.ItemTransferido(i.itemId(), i.quantidade())).toList();
         return ResponseEntity.ok(comandaService.transferir(usuario, numero, request.vendaOrigemId(), itens));
     }
 
@@ -123,7 +123,7 @@ public class ComandaController {
             throw new IllegalArgumentException("Escolha o que tirar.");
         }
         List<ComandaService.ItemRetirado> itens = request.itens() == null ? List.of()
-                : request.itens().stream().map(i -> new ComandaService.ItemRetirado(i.itemId(), i.quantidade())).toList();
+                : request.itens().stream().map(i -> i == null ? null : new ComandaService.ItemRetirado(i.itemId(), i.quantidade())).toList();
         return ResponseEntity.ok(comandaService.retirar(usuario, resolverAutorizador(request.autorizacao()),
                 numero, itens, request.motivo()));
     }

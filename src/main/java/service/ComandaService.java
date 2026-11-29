@@ -194,12 +194,8 @@ public class ComandaService {
      */
     @Transactional
     public Transferencia transferir(Usuario usuario, int numeroDestino, long vendaOrigemId, List<ItemTransferido> itens) {
-        if (itens == null || itens.stream().noneMatch(i -> {
-            BigDecimal quantidade = i.quantidade();
-            return quantidade != null && quantidade.signum() > 0;
-        })) {
-            throw new ErroNegocioException("TRANSFERENCIA_VAZIA", "Escolha o que transferir.");
-        }
+        validarItensOperacao(itens, ItemTransferido::itemId, ItemTransferido::quantidade,
+                "TRANSFERENCIA", "Escolha o que transferir.");
         Comanda destino = abrirOuRetomar(usuario, numeroDestino);
         if (destino.getVendaId() == vendaOrigemId) {
             throw new ErroNegocioException("TRANSFERENCIA_MESMA_COMANDA", "Os itens já estão na comanda " + numeroDestino + ".");
@@ -215,9 +211,6 @@ public class ComandaService {
         int movidos = 0;
         for (ItemTransferido pedido : itens) {
             BigDecimal quantidade = pedido.quantidade();
-            if (quantidade == null || quantidade.signum() <= 0) {
-                continue;
-            }
             VendaItem item = itemRepository.buscarPorId(pedido.itemId())
                     .filter(i -> i.getVenda().getId() == vendaOrigemId && i.getStatus() == model.StatusVendaItem.ATIVO)
                     .orElseThrow(() -> new ErroNegocioException("ITEM_VENDA_NAO_ENCONTRADO", "Item não encontrado nesta conta."));
@@ -376,12 +369,8 @@ public class ComandaService {
         if (motivoLimpo.length() > 200) {
             motivoLimpo = motivoLimpo.substring(0, 200);
         }
-        if (itens == null || itens.stream().noneMatch(i -> {
-            BigDecimal quantidade = i.quantidade();
-            return quantidade != null && quantidade.signum() > 0;
-        })) {
-            throw new ErroNegocioException("RETIRADA_VAZIA", "Escolha o que tirar.");
-        }
+        validarItensOperacao(itens, ItemRetirado::itemId, ItemRetirado::quantidade,
+                "RETIRADA", "Escolha o que tirar.");
         Comanda comanda = comandaRepository.buscarAbertaPorNumero(numero)
                 .orElseThrow(() -> new ErroNegocioException("COMANDA_NAO_ENCONTRADA", "Nao ha comanda aberta com o numero " + numero + "."));
         long vendaId = comanda.getVendaId();
@@ -395,9 +384,6 @@ public class ComandaService {
         StringBuilder descricao = new StringBuilder();
         for (ItemRetirado pedido : itens) {
             BigDecimal quantidade = pedido.quantidade();
-            if (quantidade == null || quantidade.signum() <= 0) {
-                continue;
-            }
             VendaItem item = itemRepository.buscarPorId(pedido.itemId())
                     .filter(i -> i.getVenda().getId() == vendaId && i.getStatus() == model.StatusVendaItem.ATIVO)
                     .orElseThrow(() -> new ErroNegocioException("ITEM_VENDA_NAO_ENCONTRADO", "Item não encontrado nesta comanda."));
@@ -509,6 +495,30 @@ public class ComandaService {
         vendaRepository.salvar(venda);
         comanda.cancelar(agora);
         comandaRepository.salvar(comanda);
+    }
+
+    /** Valida todo o pedido antes de abrir, bloquear ou alterar qualquer conta. */
+    private static <T> void validarItensOperacao(List<T> itens,
+                                               java.util.function.ToLongFunction<T> id,
+                                               java.util.function.Function<T, BigDecimal> quantidade,
+                                               String operacao, String mensagemVazia) {
+        if (itens == null || itens.isEmpty()) {
+            throw new ErroNegocioException(operacao + "_VAZIA", mensagemVazia);
+        }
+        java.util.Set<Long> vistos = new java.util.HashSet<>();
+        for (T item : itens) {
+            if (item == null || id.applyAsLong(item) <= 0) {
+                throw new ErroNegocioException(operacao + "_ITEM_INVALIDO", "Informe um item valido.");
+            }
+            BigDecimal q = quantidade.apply(item);
+            if (q == null || q.signum() <= 0
+                    || q.stripTrailingZeros().scale() > VendaItem.ESCALA_QUANTIDADE) {
+                throw new ErroNegocioException(operacao + "_QUANTIDADE", "Quantidade invalida: use um valor positivo com ate seis casas decimais.");
+            }
+            if (!vistos.add(id.applyAsLong(item))) {
+                throw new ErroNegocioException(operacao + "_ITEM_DUPLICADO", "Informe cada item apenas uma vez.");
+            }
+        }
     }
 
     private Venda travarRascunho(long vendaId) {

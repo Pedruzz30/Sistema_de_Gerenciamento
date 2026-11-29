@@ -241,6 +241,18 @@ class PdvBalcaoApiIntegrationTest {
         long vendaOrigem = json(assertOk(post("/api/comandas/" + origem + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
         long item = json(assertOk(post("/api/vendas/" + vendaOrigem + "/itens", Map.of("variacaoId", gelada, "quantidade", "3"), caixa))).path("id").asLong();
 
+        // Pedidos inválidos não podem criar o destino nem alterar a origem.
+        for (var itensInvalidos : List.of(
+                List.of(Map.of("itemId", item, "quantidade", "1"), Map.of("itemId", item, "quantidade", "1")),
+                List.of(Map.of("itemId", item, "quantidade", "0.0000001")),
+                List.of(Map.of("itemId", item, "quantidade", "1"), Map.of("itemId", 0L, "quantidade", "0")))) {
+            assertTrue(post("/api/comandas/" + destino + "/transferir",
+                    Map.of("vendaOrigemId", vendaOrigem, "itens", itensInvalidos), caixa)
+                    .getStatusCode().is4xxClientError(), "Pedido invalido deve ser recusado integralmente");
+            assertBig("15", totalComanda(origem));
+            assertEquals(null, totalComanda(destino));
+        }
+
         // Uma das 3 latas foi para a mesa do lado.
         JsonNode parte = json(assertOk(post("/api/comandas/" + destino + "/transferir", Map.of(
                 "vendaOrigemId", vendaOrigem, "itens", List.of(Map.of("itemId", item, "quantidade", "1"))), caixa)));
@@ -291,6 +303,16 @@ class PdvBalcaoApiIntegrationTest {
                 .getStatusCode().is4xxClientError(), "Sem motivo");
         assertTrue(post("/api/comandas/" + numero + "/retirar", Map.of("itens", List.of(Map.of("itemId", item, "quantidade", "4")),
                 "motivo", "Lançado errado", "autorizacao", gerenteOk), caixa).getStatusCode().is4xxClientError(), "Mais do que tem");
+
+        for (var itensInvalidos : List.of(
+                List.of(Map.of("itemId", item, "quantidade", "1"), Map.of("itemId", item, "quantidade", "1")),
+                List.of(Map.of("itemId", item, "quantidade", "0.0000001")),
+                List.of(Map.of("itemId", item, "quantidade", "1"), Map.of("itemId", 0L, "quantidade", "-1")))) {
+            assertTrue(post("/api/comandas/" + numero + "/retirar",
+                    Map.of("itens", itensInvalidos, "motivo", "Lancado errado"), gerente)
+                    .getStatusCode().is4xxClientError(), "Pedido invalido deve ser recusado integralmente");
+            assertBig("15", totalComanda(numero));
+        }
 
         // Com o gerente: 1 das 3 latas sai.
         JsonNode retirada = json(assertOk(post("/api/comandas/" + numero + "/retirar",
