@@ -231,14 +231,16 @@ function mostrarDetalhe(detalhe) {
   status.dataset.kind = Number(detalhe.itens) === 0 ? 'empty' : 'active';
   status.textContent = Number(detalhe.itens) === 0 ? 'Vazia' : 'Aberta';
   document.getElementById('comandas-acao-pdv').textContent = Number(detalhe.itens) === 0 ? 'Lançar no caixa' : 'Cobrar no caixa';
-  document.getElementById('comandas-detalhe-cliente').textContent = detalhe.cliente || '';
+  document.getElementById('comandas-detalhe-cliente').textContent = detalhe.cliente || 'Sem nome';
   const campoNome = document.getElementById('comandas-nome-input');
   if (!nomeEditado && document.activeElement !== campoNome) campoNome.value = detalhe.cliente || '';
   document.getElementById('comandas-detalhe-total').textContent = moeda(detalhe.total);
   const hora = new Date(detalhe.abertaEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  document.getElementById('comandas-detalhe-info').textContent = `Aberta às ${hora} (${tempoAberta(detalhe.abertaEm)}) · ${quantidade(detalhe.itens)} itens`;
-  document.getElementById('comandas-detalhe-linhas').innerHTML = (detalhe.linhas || []).length
-    ? detalhe.linhas.map(l => `<li><span>${quantidade(l.quantidade)} × ${escapeHtml(l.nome)}${l.variacao && !VARIACOES_GENERICAS.has(l.variacao.toLowerCase()) ? ` <small>${escapeHtml(l.variacao)}</small>` : ''}</span><span>${moeda(l.subtotal)}</span></li>`).join('')
+  document.getElementById('comandas-detalhe-info').textContent = `Aberta às ${hora} (${tempoAberta(detalhe.abertaEm)}) · ${quantidade(detalhe.itens)} ${Number(detalhe.itens) === 1 ? 'item' : 'itens'}`;
+  const linhas = detalhe.linhas || [];
+  document.getElementById('comandas-detail-line-count').textContent = `${linhas.length} ${linhas.length === 1 ? 'linha' : 'linhas'}`;
+  document.getElementById('comandas-detalhe-linhas').innerHTML = linhas.length
+    ? linhas.map(l => `<li><span class="comandas-line-main"><span class="comandas-line-qty">${escapeHtml(quantidade(l.quantidade))} ×</span><span class="comandas-line-product"><strong>${escapeHtml(l.nome)}</strong>${l.variacao && !VARIACOES_GENERICAS.has(l.variacao.toLowerCase()) ? ` <small>${escapeHtml(l.variacao)}</small>` : ''}</span></span><span class="comandas-line-value">${moeda(l.subtotal)}</span></li>`).join('')
     : '<li class="inline-note">Nada lançado ainda.</li>';
 }
 

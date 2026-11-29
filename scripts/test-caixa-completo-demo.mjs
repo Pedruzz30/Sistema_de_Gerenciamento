@@ -66,8 +66,16 @@ try {
   await pagina.locator('[data-comandas-view="list"]').click();
   assert.equal(await pagina.locator('#comandas-grade').getAttribute('data-view'),'list');
   await pagina.locator('[data-comandas-view="cards"]').click();
+  assert.ok(await pagina.locator('#comandas-detalhe-vazio').isVisible());
+  assert.equal(await pagina.locator('.comandas-empty-guide>span').count(),3);
+  assert.equal(await pagina.locator('#comandas-detalhe-conteudo').isVisible(),false);
   await pagina.locator('.comanda-cartao[data-comanda="7"]').click();
   await esperarTexto('#comandas-detalhe-titulo','Comanda 7');
+  assert.equal(await pagina.locator('#comandas-detalhe-vazio').isVisible(),false);
+  assert.equal(await pagina.locator('.comandas-line-qty').count(),2);
+  await esperarTexto('#comandas-detail-line-count','2 linhas');
+  await esperarTexto('#comandas-detalhe-total','R$ 34,00');
+  assert.equal(await pagina.locator('.comandas-detail-action-arrow svg').count(),1);
   await pagina.context().grantPermissions(['clipboard-read','clipboard-write']);
   await pagina.locator('#comandas-copiar').click();
   assert.match(await pagina.evaluate(() => navigator.clipboard.readText()),/Comanda 7[\s\S]*Total do consumo: R\$\s*34,00/);
