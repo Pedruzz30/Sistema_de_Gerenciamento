@@ -141,6 +141,30 @@ try {
   await pagina.locator('button:has-text("PDV")').first().click();
   await pagina.waitForSelector('#modal-pdv.open');
   await esperarTexto('#pdv-produtos-grid', 'Skol lata');
+  // Verify opaque light surfaces and actual rendered foreground/background contrast.
+  await pagina.locator('link[data-stockos-caixas-refinement]').waitFor({state:'attached'});
+  await pagina.waitForFunction(() => {
+    const shell = document.querySelector('#pdv-shell');
+    return shell && getComputedStyle(shell).backgroundImage === 'none';
+  });
+  const contrast = await pagina.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext('2d',{willReadFrequently:true});
+    const rgb = color => { ctx.clearRect(0,0,1,1);ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return Array.from(ctx.getImageData(0,0,1,1).data); };
+    const lum = rgba => rgba.slice(0,3).map(x => {const v=x/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
+    const pairs = [['.pdv-scan__label','.pdv-scan'],['.pdv-category-tab--active','.pdv-category-tab--active'],['.pdv-card__title','.pdv-card'],['.pdv-card__price','.pdv-card'],['.pdv-card__pill--stock','.pdv-card__pill--stock'],['.pdv-cart-title','.pdv-cart-header'],['.pdv-summary-label--total','.pdv-cart-footer'],['.pdv-summary-value--total','.pdv-cart-footer'],['#btn-pdv-finalizar','#btn-pdv-finalizar']];
+    return pairs.map(([fg,bg]) => {
+      const el=document.querySelector('#pdv-shell '+fg), surface=document.querySelector('#pdv-shell '+bg);
+      if(!el||!surface)return {fg,ratio:0,opaque:false};
+      const a=rgb(getComputedStyle(el).color), b=rgb(getComputedStyle(surface).backgroundColor);
+      const l1=lum(a),l2=lum(b);
+      return {fg,ratio:(Math.max(l1,l2)+.05)/(Math.min(l1,l2)+.05),opaque:b[3]===255};
+    });
+  });
+  // Disabled payment button has reduced opacity; this checks its base palette.
+  for (const entry of contrast) assert.ok(entry.opaque && entry.ratio>=4.5, 'Contraste PDV '+entry.fg+': '+entry.ratio);
+
   await bipar('2*7891000100103');
   await esperarTexto('#pdv-total', 'R$ 9,00');
   await bipar('7891000101001');
