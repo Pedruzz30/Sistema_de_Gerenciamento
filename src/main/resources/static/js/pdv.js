@@ -1136,8 +1136,15 @@ async function finalizarVendaPDV() {
       valor: arred2(p.valor).toFixed(2),
       valorRecebido: p.valorRecebido == null ? null : arred2(p.valorRecebido).toFixed(2)
     }));
+    let chave;
+    try {
+      chave = registrarPendenciaComandaPDV('finalizar',vendaId,pdvComandaAtual?.numero??null);
+    } catch {
+      mostrarAlert('alert-pdv','Não foi possível registrar a tentativa de pagamento neste navegador. Nenhum pagamento foi enviado.','error');
+      return;
+    }
     pdvTentativaFinalizacao = {
-      vendaId, chave: gerarIdempotencyKeyPDV('finalizar'),
+      vendaId, chave,
       corpo: JSON.stringify({ numeroCaixaLegado: pdvNumeroCaixa, pagamentos }),
       total: calcularTotalCarrinho(), troco: trocoPDV(),
       pagamentosCupom: pdvPagamentos.map(p => ({ ...p }))
@@ -1166,7 +1173,10 @@ async function finalizarVendaPDV() {
       // a primeira requisição falhou. Conflitos/timeouts também são conservadores.
       const recusaClara = !repeticao && resp.status >= 400 && resp.status < 500 &&
         ![408,409,425,429].includes(resp.status);
-      if (recusaClara) pdvTentativaFinalizacao = null;
+      if (recusaClara) {
+        limparPendenciaComandaPDV();
+        pdvTentativaFinalizacao = null;
+      }
       mostrarAlert('alert-pdv', pdvTentativaFinalizacao
         ? msg + ' Mantenha o pedido e confira o resultado antes de alterá-lo.' : msg, 'error');
       bipPDV(false);
@@ -1180,6 +1190,7 @@ async function finalizarVendaPDV() {
       mostrarAlert('alert-pdv', 'O servidor não confirmou a finalização. Tente novamente sem alterar o pedido.', 'error');
       return;
     }
+    limparPendenciaComandaPDV();
     pdvTentativaFinalizacao = null;
     // Venda confirmada: libera o pedido antes de tudo; o resto é tela e cupom.
     const comandaPaga = pdvComandaAtual;
@@ -1801,7 +1812,7 @@ function lerPendenciaComandaPDV() {
   const raw=window.sessionStorage.getItem(chavePendenciaComandaPDV());
   if(!raw)return null;
   const d=JSON.parse(raw);
-  if(!['transferir','retirar'].includes(d.tipo)||!Number.isSafeInteger(d.vendaOrigemId)||d.vendaOrigemId<=0
+  if(!['transferir','retirar','finalizar'].includes(d.tipo)||!Number.isSafeInteger(d.vendaOrigemId)||d.vendaOrigemId<=0
       ||!Number.isSafeInteger(d.operadorRu)||d.operadorRu<=0||typeof d.chave!=='string'||!d.chave)throw Error('Pendência inválida');
   return d;
 }
@@ -1813,7 +1824,9 @@ function restaurarMutacaoComandaPDV() {
     pdvComandaMutacao={tipo:d.tipo,estado:'recuperacao'};
     if(aviso)aviso.hidden=false;
     mostrarPainelPDVMobile('pedido');
-    mostrarAlert('alert-pdv','Há uma operação de comanda sem confirmação. Confira com o servidor antes de continuar.','error');
+    mostrarAlert('alert-pdv',d.tipo==='finalizar'
+      ?'Há um pagamento sem confirmação. Confira o registro no servidor antes de continuar.'
+      :'Há uma operação de comanda sem confirmação. Confira com o servidor antes de continuar.','error');
   } catch {
     pdvComandaMutacao={tipo:'recuperacao',estado:'incerta'};
     mostrarAlert('alert-pdv','Não foi possível acessar o registro local de operações. Verifique a sessão do navegador.','error');
@@ -1827,9 +1840,10 @@ async function recuperarMutacaoComandaPDV() {
   try {
     const d=lerPendenciaComandaPDV();
     if(!d||Number(usuario.ru)!==d.operadorRu)throw Error('Entre com o mesmo operador que iniciou a tentativa.');
-    const resp=await fetch('/api/comandas/recuperar-operacao',{
+    const pagamento=d.tipo==='finalizar';
+    const resp=await fetch(pagamento?'/api/vendas/'+d.vendaOrigemId+'/recuperar-pagamento':'/api/comandas/recuperar-operacao',{
       method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':d.chave},
-      body:JSON.stringify({tipo:d.tipo,vendaOrigemId:d.vendaOrigemId})
+      body:JSON.stringify(pagamento?{}:{tipo:d.tipo,vendaOrigemId:d.vendaOrigemId})
     });
     if(!resp.ok)throw Error(await safeReadErrorMessage(resp,'Não foi possível confirmar. Consulte novamente.'));
     const r=await resp.json();
@@ -1853,7 +1867,14 @@ async function recuperarMutacaoComandaPDV() {
     limparPendenciaComandaPDV();
     pdvComandaMutacao=null;
     document.getElementById('pdv-recuperar-operacao').hidden=true;
-    mostrarAlert('alert-pdv',r.executada?'Operação anterior confirmada. Pedido atualizado.':'Tentativa anterior cancelada com segurança. Pedido atualizado.','success');
+    if(pagamento){
+      mostrarAlert('alert-pdv',r.executada
+        ?'Registro financeiro anterior confirmado. Confira a venda no histórico.'
+        :'Tentativa de registro anterior bloqueada. Confira dinheiro, Pix ou maquininha antes de registrar outro pagamento. Isso não estorna uma cobrança externa.',
+        r.executada?'success':'error');
+    }else{
+      mostrarAlert('alert-pdv',r.executada?'Operação anterior confirmada. Pedido atualizado.':'Tentativa anterior cancelada com segurança. Pedido atualizado.','success');
+    }
     focarLeituraPDV();
   } catch(error) {
     mostrarAlert('alert-pdv',error.message||'Resultado não confirmado. Consulte novamente.','error');

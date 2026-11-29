@@ -98,8 +98,8 @@ await testarMutacao('transferir');
 await testarMutacao('retirar');
 console.log('PASS transferências e retiradas: envio único, bloqueio de saída, resposta incerta e reconciliação.');
 
-async function testarRecuperacao(executada, vendaEncerrada) {
-  const dados={tipo:'retirar',vendaOrigemId:91,numeroOrigem:7,operadorRu:7,chave:'pdv-retirar-original'};
+async function testarRecuperacao(executada, vendaEncerrada, tipo='retirar') {
+  const dados={tipo,vendaOrigemId:91,numeroOrigem:7,operadorRu:7,chave:'pdv-'+tipo+'-original'};
   const storage=new Map([['stockos.pdv.comanda-pendente.v1.1',JSON.stringify(dados)]]);
   const aviso={hidden:true},botao={disabled:false},alerts=[],requests=[];
   const env={usuario:{ru:7},window:{sessionStorage:{getItem:k=>storage.get(k)||null,removeItem:k=>storage.delete(k)}},
@@ -107,7 +107,7 @@ async function testarRecuperacao(executada, vendaEncerrada) {
     mostrarPainelPDVMobile(){},mostrarAlert:(...a)=>alerts.push(a),atualizarComandaPDV(){},
     renderCarrinho(){},renderCardapio(){},focarLeituraPDV(){},safeReadErrorMessage:async()=> 'Recusa',
     fetch:async(url,opt)=>{requests.push([url,opt]);
-      if(url==='/api/comandas/recuperar-operacao')return {ok:true,json:async()=>({executada,cancelada:!executada})};
+      if(url==='/api/comandas/recuperar-operacao'||url==='/api/vendas/91/recuperar-pagamento')return {ok:true,json:async()=>({executada,cancelada:!executada})};
       if(url==='/api/vendas/91')return {ok:true,json:async()=>({id:91,status:vendaEncerrada?'CANCELADA':'RASCUNHO',itens:vendaEncerrada?[]:[{id:11,quantidade:1}]})};
       if(url==='/api/comandas/7/identidade')return {ok:true,json:async()=>({numero:7,vendaId:91,cliente:'Cliente'})};
       throw Error('Rota inesperada '+url);
@@ -127,7 +127,9 @@ async function testarRecuperacao(executada, vendaEncerrada) {
   env.usuario.ru=7;
   await api.recuperar();
   assert.equal(requests[0][1].headers['Idempotency-Key'],dados.chave);
-  assert.deepEqual(JSON.parse(requests[0][1].body),{tipo:'retirar',vendaOrigemId:91});
+  assert.equal(requests[0][0],tipo==='finalizar'?'/api/vendas/91/recuperar-pagamento':'/api/comandas/recuperar-operacao');
+  assert.deepEqual(JSON.parse(requests[0][1].body),tipo==='finalizar'?{}:{tipo,vendaOrigemId:91});
+  if(tipo==='finalizar'&&!executada)assert.ok(alerts.some(a=>String(a[1]).includes('não estorna')));
   assert.equal(storage.size,0);assert.equal(aviso.hidden,true);assert.equal(api.state().mutacao,null);
   assert.equal(api.state().venda?.id??null,vendaEncerrada?null:91);
   assert.equal(api.state().comanda?.numero??null,vendaEncerrada?null:7);
@@ -135,4 +137,6 @@ async function testarRecuperacao(executada, vendaEncerrada) {
 await testarRecuperacao(true,true);
 await testarRecuperacao(true,false);
 await testarRecuperacao(false,false);
+await testarRecuperacao(true,true,'finalizar');
+await testarRecuperacao(false,false,'finalizar');
 console.log('PASS recuperação após recarga: identidade, operador original, cancelamento seguro e comanda encerrada.');

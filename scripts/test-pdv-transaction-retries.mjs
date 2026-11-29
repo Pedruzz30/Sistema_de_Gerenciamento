@@ -29,8 +29,10 @@ const doc={
   querySelector:()=>({disabled:false}),
   addEventListener(){}
 };
+const storage=new Map();
 const ctx={
-  window:{StockOSPages:{}},
+  usuario:{ru:7},
+  window:{StockOSPages:{},sessionStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}},
   document:doc,location:{pathname:'/caixas.html'},
   fetch:(...args)=>{requests.push(args);return strategy(...args);},
   setLoading(){},limparAlert(){},mostrarAlert:(...args)=>alerts.push(args),

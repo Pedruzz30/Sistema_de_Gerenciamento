@@ -59,8 +59,9 @@ async function testRetrySnapshot() {
   atualizarComandaPDV=()=>{};
   mostrarPainelPDVMobile=()=>{};
 })();`);
-  const window={StockOSPages:{}};
-  const env={window,document:doc,location:{pathname:'/caixas.html'},
+  const storage=new Map();
+  const window={StockOSPages:{},sessionStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}};
+  const env={window,usuario:{ru:7},document:doc,location:{pathname:'/caixas.html'},
     fetch:async(url,opt)=>{requests.push({url,opt});return behavior();},
     mostrarAlert:(...a)=>alerts.push(a),limparAlert(){},setLoading:(b,v)=>loading.push(v),
     showToast(){},carregarCaixas(){},console:{warn(){}},setTimeout:f=>f(),clearTimeout(){},fecharModal(){},safeReadErrorMessage:async()=> 'Conflito'};
@@ -70,6 +71,10 @@ async function testRetrySnapshot() {
   behavior=async()=>{throw Error('network');};
   await window.finalizarVendaPDV();
   assert.ok(api.state().key);
+  assert.equal(storage.size,1);
+  const salvo=JSON.parse([...storage.values()][0]);
+  assert.equal(salvo.tipo,'finalizar');assert.equal(salvo.chave,api.state().key);
+  assert.deepEqual(Object.keys(salvo).sort(),['tipo','vendaOrigemId','numeroOrigem','operadorRu','chave'].sort());
   assert.equal(controls['pdv-pag-edicao'].inert,true);
   assert.equal(controls['btn-pdv-voltar-itens'].disabled,true);
   assert.equal(controls['pdv-pag-pendente'].hidden,false);
@@ -94,6 +99,7 @@ async function testRetrySnapshot() {
   await window.confirmarPagamentoPDV();
   assert.equal(api.state().sale,null);
   assert.equal(api.state().key,undefined);
+  assert.equal(storage.size,0);
   assert.equal(requests[2].opt.body,requests[0].opt.body);
   assert.equal(requests[3].opt.body,requests[0].opt.body);
   assert.equal(controls['pdv-pag-edicao'].inert,false);
