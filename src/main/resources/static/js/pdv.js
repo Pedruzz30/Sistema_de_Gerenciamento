@@ -1880,8 +1880,6 @@ async function confirmarTransferenciaPDV() {
       renderCarrinho();
     } else {
       await recarregarOrigemComandaPDV(vendaOrigemId);
-      pdvCarrinho = itensAtivosVendaPDV();
-      renderCarrinho();
     }
     fecharModal('modal-pdv-transferir');
     renderCardapio();
@@ -1894,7 +1892,7 @@ async function confirmarTransferenciaPDV() {
   } finally {
     setLoading(botao, false);
     estadoMutacaoComandaPDV('transferir',pdvComandaMutacao?.estado==='incerta'?'incerta':null);
-    focarLeituraPDV();
+    if (!document.getElementById('modal-pdv-transferir')?.classList.contains('open')) focarLeituraPDV();
   }
 }
 

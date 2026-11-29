@@ -672,3 +672,25 @@ body.caixas-page :is(#modal-pdv-transferir,#modal-pdv-retirar,#modal-pdv-dividir
 body.caixas-page .pdv-comanda-resumo {padding:10px;border:1px solid var(--rule);border-radius:7px;background:var(--paper-sunk);font-size:12px;color:var(--ink-2);line-height:1.5;}
 body.caixas-page :is(#modal-pdv-transferir,#modal-pdv-retirar) .pdv-novo-campos[inert] {opacity:.6;}
 @media(max-width:640px){body.caixas-page :is(#modal-pdv-transferir,#modal-pdv-retirar,#modal-pdv-dividir) .pdv-dividir-linha .input {min-height:44px;font-size:16px;}}
+
+/* Checkout dedicado no desktop: formas e valores à esquerda, confirmação à direita. */
+body.caixas-page #pdv-shell .pdv-work-payment-result {display:grid;align-content:start;gap:8px;min-width:0;}
+body.caixas-page #pdv-shell .pdv-work-payment-result #btn-pdv-confirmar-pagamento {position:static;}
+@media(min-width:900px) {
+  body.caixas-page #pdv-shell:has(#pdv-pagamento:not([hidden])) .pdv-catalog-panel {display:none;}
+  body.caixas-page #pdv-shell:has(#pdv-pagamento:not([hidden])) .pdv-cart-panel {width:100%;flex:1 1 auto;}
+  body.caixas-page #pdv-shell:has(#pdv-pagamento:not([hidden])) .pdv-cart-header {padding:8px 18px;}
+  body.caixas-page #pdv-shell:has(#pdv-pagamento:not([hidden])) .pdv-cart-footer {padding:12px 20px;max-width:1100px;width:100%;margin:0 auto;}
+  body.caixas-page #pdv-shell #pdv-pagamento:not([hidden]) {display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:10px 22px;align-items:start;}
+  body.caixas-page #pdv-shell .pdv-work-payment-heading {grid-column:1/-1;padding:4px 0;}
+  body.caixas-page #pdv-shell .pdv-work-payment-edit {grid-column:1;gap:8px;}
+  body.caixas-page #pdv-shell .pdv-work-payment-result {grid-column:2;position:sticky;top:0;padding:14px;background:var(--paper-sunk);border:1px solid var(--rule);border-radius:9px;}
+  body.caixas-page #pdv-shell .pdv-formas,body.caixas-page #pdv-shell .pdv-pag-campos {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media(min-width:900px) and (max-height:700px){
+  body.caixas-page #pdv-shell .pdv-work-payment-heading>span {display:none;}
+  body.caixas-page #pdv-shell .pdv-forma {min-height:36px;padding:6px;}
+  body.caixas-page #pdv-shell .pdv-work-payment-edit {gap:6px;}
+  body.caixas-page #pdv-shell .pdv-work-payment-result {padding:10px;}
+  body.caixas-page #pdv-shell .pdv-work-payment-result .pdv-submit {min-height:42px;}
+}
