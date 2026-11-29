@@ -155,7 +155,21 @@ private RegistroIdempotencia(long id,
         return copia;
     }
 
+    /** Bloqueia uma chave que ainda nao executou, inclusive antes de existir uma venda. */
+    public void cancelarSemExecucao(String resultadoJson) {
+        validar(estaProcessando(), "Somente uma reserva pode ser cancelada.");
+        validar(resultadoJson != null && !resultadoJson.isBlank() && resultadoJson.length() <= 2048,
+                "Resultado da recuperacao invalido.");
+        this.resultadoJson = resultadoJson;
+        this.status = StatusRegistroIdempotencia.CANCELADA;
+    }
+
+    public boolean estaCancelada() {
+        return getStatus() == StatusRegistroIdempotencia.CANCELADA;
+    }
+
     public void concluir(Long recursoId) {
+        validar(!estaCancelada(), "Uma tentativa cancelada nao pode ser concluida.");
         validar(recursoId != null && recursoId > 0, "Recurso da idempotencia e obrigatorio.");
         this.recursoId = recursoId;
         this.status = StatusRegistroIdempotencia.CONCLUIDA;

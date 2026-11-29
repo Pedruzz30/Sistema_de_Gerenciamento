@@ -656,6 +656,15 @@ class PdvBalcaoApiIntegrationTest {
         String chave = "mobile-" + sufixo;
         var corpo = Map.of("vendaEsperada", 0, "cliente", "Cliente original",
                 "itens", List.of(Map.of("variacaoId", variacao, "quantidade", "2")));
+        String recuperar = "/api/comandas/" + numero + "/recuperar-lancamento";
+        var observada = Map.of("vendaEsperada", 0);
+        String bloqueada = chave + "-bloqueada";
+        JsonNode cancelada = json(assertOk(postIdempotente(recuperar, observada, caixa, bloqueada)));
+        assertTrue(cancelada.path("cancelada").asBoolean());
+        assertEquals(cancelada, json(assertOk(postIdempotente(recuperar, observada, caixa, bloqueada))));
+        assertTrue(postIdempotente(rota, corpo, caixa, bloqueada).getStatusCode().is4xxClientError());
+        assertTrue(get("/api/comandas/" + numero, caixa).getStatusCode().is4xxClientError());
+        assertTrue(postIdempotente(recuperar, observada, gerente, bloqueada).getStatusCode().is4xxClientError());
         var concorrentes = executarEmParalelo(
                 () -> postIdempotente(rota, corpo, caixa, chave),
                 () -> postIdempotente(rota, corpo, caixa, chave));
@@ -665,6 +674,9 @@ class PdvBalcaoApiIntegrationTest {
         long venda = recibo.path("vendaId").asLong();
         assertTrue(venda > 0);
         assertEquals(numero, recibo.path("numero").asInt());
+        JsonNode recuperada = json(assertOk(postIdempotente(recuperar, observada, caixa, chave)));
+        assertTrue(recuperada.path("executada").asBoolean());
+        assertEquals(venda, recuperada.path("vendaId").asLong());
         assertBig("10", totalComanda(numero));
         assertTrue(postIdempotente(rota, corpo, gerente, chave).getStatusCode().is4xxClientError());
         assertTrue(postIdempotente(rota, Map.of("vendaEsperada", 0, "cliente", "Outro",

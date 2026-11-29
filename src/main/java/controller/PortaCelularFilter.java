@@ -24,7 +24,7 @@ public class PortaCelularFilter extends OncePerRequestFilter {
             "/api/comandas", "/api/pdv/teclas", "/api/pdv/teclas/opcoes");
     private static final Set<String> ESCRITA = Set.of("/api/auth/celular/entrar", "/api/auth/logout");
     private static final Pattern COMANDA = Pattern.compile("/api/comandas/\\d{1,4}");
-    private static final Pattern COMANDA_ACAO = Pattern.compile("/api/comandas/\\d{1,4}/(abrir|lancar)");
+    private static final Pattern COMANDA_ACAO = Pattern.compile("/api/comandas/\\d{1,4}/(abrir|lancar|recuperar-lancamento)");
 
     private final int porta;
 

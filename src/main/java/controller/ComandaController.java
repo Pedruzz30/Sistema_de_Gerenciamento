@@ -76,6 +76,19 @@ public class ComandaController {
         return ResponseEntity.ok(comandaService.lancar(usuario, numero, itens, request == null ? null : request.cliente(), request == null ? null : request.vendaEsperada()));
     }
 
+    public record RecuperarLancamentoRequest(Long vendaEsperada) {}
+
+    @PostMapping("/{numero}/recuperar-lancamento")
+    public ResponseEntity<service.ComandaIdempotenciaService.RecuperacaoLancamento> recuperarLancamento(
+            @PathVariable int numero,
+            @org.springframework.web.bind.annotation.RequestBody RecuperarLancamentoRequest request,
+            @RequestHeader("Idempotency-Key") String chave,
+            @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {
+        if (request == null || request.vendaEsperada() == null) throw new IllegalArgumentException("Informe a venda observada.");
+        return ResponseEntity.ok(comandaIdempotenciaService.recuperarLancamento(operador(ruHeader),
+                numero, request.vendaEsperada(), chave));
+    }
+
     /** O caixa guardou a comanda: o que é da cozinha e ainda não foi, vai agora. */
     @PostMapping("/{numero}/cozinha")
     public ResponseEntity<java.util.Map<String, Boolean>> cozinha(@PathVariable int numero,

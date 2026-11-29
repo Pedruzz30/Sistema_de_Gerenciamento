@@ -56,6 +56,54 @@ public class ComandaIdempotenciaService {
     }
 
     public record LancamentoRecibo(int numero, long vendaId) {}
+    public record RecuperacaoLancamento(int numero, long vendaId, boolean executada, boolean cancelada) {}
+
+    /** Confirma um recibo ou impede a chegada tardia da mesma chave. Nao lanca itens. */
+    @Transactional
+    public RecuperacaoLancamento recuperarLancamento(Usuario usuario, int numero, long vendaEsperada, String chaveBruta) {
+        model.Comanda.validarNumero(numero);
+        if (vendaEsperada < 0) throw new IllegalArgumentException("Venda observada invalida.");
+        Long filial = ProdutoEstoqueService.FILIAL_PADRAO_ID;
+        if (vendaEsperada > 0 && !filial.equals(filialDaVenda(vendaEsperada))) {
+            throw new SecurityException("Venda fora da filial de comandas.");
+        }
+        String chave = validarChave(chaveBruta);
+        String operacao = "COMANDA_LANCAR";
+        var existente = registros.buscar(filial, operacao, chave);
+        if (existente.isPresent()) {
+            var registro = existente.get();
+            if (!java.util.Objects.equals(registro.getOperadorRu(), usuario.getRu())) {
+                throw new SecurityException("A tentativa pertence a outro operador.");
+            }
+            try {
+                if (registro.estaCancelada()) {
+                    var recibo = json.readValue(registro.getResultadoJson(), RecuperacaoLancamento.class);
+                    if (recibo.numero() != numero || recibo.vendaId() != vendaEsperada)
+                        throw new ConflitoIdempotenciaException("Identidade da tentativa diferente.");
+                    return recibo;
+                }
+                if (!registro.estaConcluida() || registro.getResultadoJson() == null)
+                    throw new ConflitoIdempotenciaException("Pedido ainda sem recibo. Consulte novamente.");
+                var recibo = json.readValue(registro.getResultadoJson(), LancamentoRecibo.class);
+                if (recibo.numero() != numero || (vendaEsperada > 0 && recibo.vendaId() != vendaEsperada))
+                    throw new ConflitoIdempotenciaException("Identidade da tentativa diferente.");
+                return new RecuperacaoLancamento(numero, recibo.vendaId(), true, false);
+            } catch (JsonProcessingException e) {
+                throw new IllegalStateException("Recibo de lancamento invalido.", e);
+            }
+        }
+        var recibo = new RecuperacaoLancamento(numero, vendaEsperada, false, true);
+        var marcador = RegistroIdempotencia.iniciar(filial, operacao, chave, "RECUPERACAO_CANCELADA",
+                vendaEsperada == 0 ? null : vendaEsperada);
+        marcador.identificarOperador(usuario.getRu());
+        marcador.cancelarSemExecucao(serializar(recibo));
+        try {
+            registros.salvarEFlush(marcador);
+        } catch (DataIntegrityViolationException e) {
+            throw new ConflitoIdempotenciaException("Outra tentativa registrou a chave. Consulte novamente.");
+        }
+        return recibo;
+    }
 
     /**
      * A chave é reservada antes de abrir o cartão: inclusive o primeiro pedido
