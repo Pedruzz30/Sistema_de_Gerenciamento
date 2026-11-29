@@ -332,7 +332,55 @@ public class VendaItem {
         validar(status == StatusVendaItem.ATIVO, "Item cancelado nao pode ser transferido.");
         validar(destino != null, "Venda de destino e obrigatoria.");
         this.venda = destino;
-        aplicarSnapshotComercialComPrecoBase(variacaoItemCardapio, precoUnitarioBase, BigDecimal.ZERO, acrescimoUnitario);
+        // O desconto pertence ao pagamento da origem. Nao consulta o catalogo novamente.
+        limparDescontoNaTransferencia();
+    }
+
+    /**
+     * Fraciona uma linha simples preservando preco, identificacao comercial e
+     * configuracoes observadas. A politica do item inteiro tambem vale para
+     * a parcela transferida: desconto da origem nao acompanha a transferencia.
+     * O servico verifica adicionais e bloqueia ambas as vendas antes da chamada.
+     */
+    public VendaItem separarPara(Venda destino, BigDecimal quantidadeMovida) {
+        validar(destino != null && destino.getId() != venda.getId(), "Destino invalido.");
+        destino.exigirRascunho();
+        venda.exigirRascunho();
+        validar(status == StatusVendaItem.ATIVO && !isComposicaoMultipla(), "Item nao pode ser fracionado.");
+        validar(quantidadeMovida != null && quantidadeMovida.signum() > 0
+                && quantidadeMovida.compareTo(quantidade) < 0, "Quantidade parcial invalida.");
+        VendaItem novo = new VendaItem(0, destino, itemCardapio, variacaoItemCardapio, quantidadeMovida, observacao);
+        novo.nomeItemSnapshot = nomeItemSnapshot;
+        novo.nomeVariacaoSnapshot = nomeVariacaoSnapshot;
+        novo.codigoVariacaoSnapshot = codigoVariacaoSnapshot;
+        novo.tipoComposicaoSnapshot = tipoComposicaoSnapshot;
+        novo.precoUnitarioBase = precoUnitarioBase;
+        novo.acrescimoUnitario = acrescimoUnitario;
+        novo.fichaTecnicaObservada = fichaTecnicaObservada;
+        novo.fichaTecnicaVersaoObservada = fichaTecnicaVersaoObservada;
+        novo.numeroVersaoFichaObservada = numeroVersaoFichaObservada;
+        novo.configuracaoModificadoresHashObservada = configuracaoModificadoresHashObservada;
+        novo.limparDescontoNaTransferencia();
+        reduzirQuantidadeRascunhoSemReprecificar(quantidadeMovida);
+        return novo;
+    }
+
+    /** Reduz somente o consumo: nao substitui o preco nem a ficha observada. */
+    public void reduzirQuantidadeRascunhoSemReprecificar(BigDecimal quantidadeRetirada) {
+        venda.exigirRascunho();
+        validar(status == StatusVendaItem.ATIVO && !isComposicaoMultipla(), "Item nao pode ser fracionado.");
+        validar(quantidadeRetirada != null && quantidadeRetirada.signum() > 0
+                && quantidadeRetirada.compareTo(quantidade) < 0, "Quantidade parcial invalida.");
+        quantidade = quantidade.subtract(quantidadeRetirada).setScale(ESCALA_QUANTIDADE, RoundingMode.UNNECESSARY);
+        subtotal = precoUnitarioFinal.multiply(quantidade).setScale(ESCALA_DINHEIRO, RoundingMode.HALF_UP);
+        // Custos finais sao calculados somente na finalizacao.
+        atualizarCusto(null, null, null, BigDecimal.ZERO, BigDecimal.ZERO);
+    }
+
+    private void limparDescontoNaTransferencia() {
+        descontoUnitario = dinheiro(BigDecimal.ZERO);
+        precoUnitarioFinal = precoUnitarioBase.add(acrescimoUnitario).setScale(ESCALA_DINHEIRO, RoundingMode.HALF_UP);
+        subtotal = precoUnitarioFinal.multiply(quantidade).setScale(ESCALA_DINHEIRO, RoundingMode.HALF_UP);
     }
 
     /** Desconto por unidade dado no pagamento, sobre o preço já com acréscimos. */

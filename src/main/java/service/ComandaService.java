@@ -252,10 +252,9 @@ public class ComandaService {
                     throw new ErroNegocioException("TRANSFERENCIA_ITEM_INTEIRO",
                             item.getNomeItemSnapshot() + " tem adicionais: transfira o item inteiro.");
                 }
-                long variacaoId = item.getVariacaoItemCardapio().getId();
-                vendaItemService.editarItemRascunho(usuario, vendaOrigemId, item.getId(), variacaoId,
-                        item.getQuantidade().subtract(quantidade), item.getObservacao(), null, List.of(), null, List.of());
-                VendaItem novo = vendaItemService.adicionarItem(usuario, vendaDestino.getId(), variacaoId, quantidade, item.getObservacao());
+                VendaItem novo = item.separarPara(vendaDestino, quantidade);
+                itemRepository.salvar(item);
+                novo = itemRepository.salvar(novo);
                 if (cozinha != null) cozinha.moverEnviado(item.getId(), novo.getId(), quantidade);
             }
             movidos++;
@@ -436,8 +435,8 @@ public class ComandaService {
                     throw new ErroNegocioException("RETIRADA_ITEM_INTEIRO",
                             nome + " tem adicionais: tire o item inteiro.");
                 }
-                vendaItemService.editarItemRascunho(operador, vendaId, item.getId(), item.getVariacaoItemCardapio().getId(),
-                        item.getQuantidade().subtract(quantidade), item.getObservacao(), null, List.of(), null, List.of());
+                item.reduzirQuantidadeRascunhoSemReprecificar(quantidade);
+                itemRepository.salvar(item);
             }
             valor = valor.add(parte);
             retirados++;

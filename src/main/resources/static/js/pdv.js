@@ -57,9 +57,9 @@ async function abrirPDV(numeroCaixa) {
   atualizarIndicadorAlternativoPDV();
   mostrarPainelPDVMobile('produtos');
   renderCarrinho();
-  focarLeituraPDV();
-  await Promise.all([carregarCardapioPDV(), carregarCodigosPDV(), carregarTeclasPDV()]);
   restaurarMutacaoComandaPDV();
+  if (!pdvComandaMutacao) focarLeituraPDV();
+  await Promise.all([carregarCardapioPDV(), carregarCodigosPDV(), carregarTeclasPDV()]);
   if (!pdvComandaMutacao) focarLeituraPDV();
 }
 
@@ -1836,7 +1836,7 @@ async function recuperarMutacaoComandaPDV() {
     const vendaResp=await fetch('/api/vendas/'+d.vendaOrigemId);
     if(!vendaResp.ok)throw Error('Não foi possível conferir a venda original.');
     const venda=await vendaResp.json();
-    if(String(venda.id)!==String(d.vendaOrigemId)||!Array.isArray(venda.itens)||!['RASCUNHO','CANCELADA','FINALIZADA'].includes(venda.status))throw Error('Venda original inválida.');
+    if(String(venda.id)!==String(d.vendaOrigemId)||!Array.isArray(venda.itens)||!['RASCUNHO','CANCELADA','FINALIZADA','PARCIALMENTE_CANCELADA'].includes(venda.status))throw Error('Venda original inválida.');
     pdvVendaAtual=null;pdvComandaAtual=null;pdvCarrinho=[];pdvDraftPayloadPorItemVenda={};
     if(venda.status==='RASCUNHO'){
       if(d.numeroOrigem!=null){

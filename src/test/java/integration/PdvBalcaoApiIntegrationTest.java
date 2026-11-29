@@ -267,6 +267,8 @@ class PdvBalcaoApiIntegrationTest {
             assertBig("0", totalComanda(destino));
         }
 
+        // O catalogo mudou depois do consumo: fracionar nao reprecifica o pedido.
+        jdbc.update("update variacoes_item_cardapio set preco_venda = 9 where id = ?", gelada);
         // Uma das 3 latas foi para a mesa do lado.
         String rotaParcial = "/api/comandas/" + destino + "/transferir";
         var corpoParcial = Map.of("vendaOrigemId", vendaOrigem, "vendaDestinoEsperada", destinoNovo,
@@ -346,6 +348,8 @@ class PdvBalcaoApiIntegrationTest {
             assertBig("15", totalComanda(numero));
         }
 
+        // A retirada parcial tambem preserva o preco contratado.
+        jdbc.update("update variacoes_item_cardapio set preco_venda = 9 where id = ?", gelada);
         // Com o gerente: 1 das 3 latas sai.
         String rotaParcial = "/api/comandas/" + numero + "/retirar";
         var corpoParcial = Map.of("vendaOrigemId", venda, "itens", umaLata, "motivo", "Lançado errado", "autorizacao", gerenteOk);
@@ -380,6 +384,73 @@ class PdvBalcaoApiIntegrationTest {
         assertTrue(resto.path("comandaFechada").asBoolean());
         assertEquals(null, totalComanda(numero), "A comanda vazia sai da lista");
         assertVendaDeComandaEncerrada(venda, gelada);
+    }
+
+    @Test
+    void transferenciaConcorrenteComMesmaChaveExecutaUmaVez() throws Exception {
+        String sufixo = sufixoUnico();
+        String ean = ean13(sufixo + "8");
+        int origem = numerosDeComandaLivres(1000, 8999, 2);
+        int destino = origem + 1;
+        assertOk(post("/api/produtos/revenda", revenda("Replay concorrente " + sufixo, ean, ""), gerente));
+        long variacao = json(assertOk(get("/api/pdv/codigos/" + ean, caixa))).path("variacao").path("variacaoId").asLong();
+        long venda = json(assertOk(post("/api/comandas/" + origem + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
+        long item = json(assertOk(post("/api/vendas/" + venda + "/itens",
+                Map.of("variacaoId", variacao, "quantidade", "3"), caixa))).path("id").asLong();
+        long alvo = json(assertOk(post("/api/comandas/" + destino + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
+        String rota = "/api/comandas/" + destino + "/transferir";
+        var corpo = Map.of("vendaOrigemId", venda, "vendaDestinoEsperada", alvo,
+                "itens", List.of(Map.of("itemId", item, "quantidade", "1")));
+        String chave = "comanda-concorrente-" + venda;
+        var resultados = executarEmParalelo(
+                () -> postIdempotente(rota, corpo, caixa, chave),
+                () -> postIdempotente(rota, corpo, caixa, chave));
+        assertTrue(resultados.stream().anyMatch(r -> r.getStatusCode().is2xxSuccessful()));
+        assertTrue(resultados.stream().allMatch(r -> r.getStatusCode().is2xxSuccessful()
+                || r.getStatusCode().is4xxClientError()));
+        JsonNode recibo = json(assertOk(postIdempotente(rota, corpo, caixa, chave)));
+        assertEquals(1, recibo.path("itensMovidos").asInt());
+        assertBig("10", totalComanda(origem));
+        assertBig("5", totalComanda(destino));
+
+        // Corrida entre a mutacao atrasada e o cancelamento seguro da chave.
+        String outraChave = chave + "-recuperar";
+        var recuperar = Map.of("tipo", "transferir", "vendaOrigemId", venda);
+        var disputa = executarEmParalelo(
+                () -> postIdempotente(rota, corpo, caixa, outraChave),
+                () -> postIdempotente("/api/comandas/recuperar-operacao", recuperar, caixa, outraChave));
+        assertTrue(disputa.stream().allMatch(r -> r.getStatusCode().is2xxSuccessful()
+                || r.getStatusCode().is4xxClientError()));
+        JsonNode estado = json(assertOk(postIdempotente("/api/comandas/recuperar-operacao", recuperar, caixa, outraChave)));
+        assertTrue(estado.path("executada").asBoolean() != estado.path("cancelada").asBoolean());
+        assertBig(estado.path("executada").asBoolean() ? "5" : "10", totalComanda(origem));
+        assertBig(estado.path("executada").asBoolean() ? "10" : "5", totalComanda(destino));
+    }
+
+    private List<ResponseEntity<String>> executarEmParalelo(
+            java.util.concurrent.Callable<ResponseEntity<String>> a,
+            java.util.concurrent.Callable<ResponseEntity<String>> b) throws Exception {
+        var prontos = new java.util.concurrent.CountDownLatch(2);
+        var inicio = new java.util.concurrent.CountDownLatch(1);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var x = pool.submit(() -> {
+                prontos.countDown();
+                if (!inicio.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw new IllegalStateException("Inicio nao liberado");
+                return a.call();
+            });
+            var y = pool.submit(() -> {
+                prontos.countDown();
+                if (!inicio.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw new IllegalStateException("Inicio nao liberado");
+                return b.call();
+            });
+            assertTrue(prontos.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            inicio.countDown();
+            return List.of(x.get(30, java.util.concurrent.TimeUnit.SECONDS), y.get(30, java.util.concurrent.TimeUnit.SECONDS));
+        } finally {
+            inicio.countDown();
+            pool.shutdownNow();
+        }
     }
 
     private void assertVendaDeComandaEncerrada(long venda, long variacao) throws Exception {
