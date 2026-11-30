@@ -44,7 +44,7 @@ assert.equal(sandbox.window.StockOSSPA,undefined,'No router when header missing'
 execFileSync(process.execPath,['--check','dist-preview/js/spa-navigation.js'],{stdio:'inherit'});
 execFileSync(process.execPath,['--check','dist-preview/js/dashboard.js'],{stdio:'inherit'});
 execFileSync(process.execPath,['--check','dist-preview/js/estoque.js'],{stdio:'inherit'});
-for (const route of ["cardapio","fornecedores","notas","caixas","cotacoes","funcionarios","logs"]) {
+for (const route of ["cardapio","fornecedores","notas","caixas","comandas","cotacoes","funcionarios","logs"]) {
   const js = await readFile('dist-preview/js/'+route+'.js','utf8');
   assert.match(js,new RegExp('StockOSPages\\.'+route));
   assert.match(js,/activate\(\)/);
@@ -126,4 +126,28 @@ assert.equal(typeof ctx.window.StockOSPDV.activate,'function');
 ctx.window.StockOSPDV.activate();
 assert.equal(typeof ctx.window.finalizarVendaPDV,'function');
 
-console.log('PASS SPA: 9 routes, modular controllers, POS bridge, mocks, fallback and syntax');
+// Router scope is deliberately different in the isolated complete POS demo.
+function routerScope(path, preview = false) {
+  const header = {querySelector: () => ({})};
+  const main = {querySelector: selector => selector === '.topbar.header' ? header : {}};
+  const document = {
+    readyState: 'complete', title: 'StockOS',
+    querySelector: selector => selector === '.app > .main.page' ? main : {},
+    body: {children: []}, addEventListener() {}
+  };
+  const location = new URL('https://example.com' + path);
+  const window = {STOCKOS_PREVIEW: preview, addEventListener() {}, scrollY: 0};
+  vm.runInNewContext(script, {document, location, window, URL, console, Map, Promise});
+  return window.StockOSSPA;
+}
+assert.ok(routerScope('/comandas.html').routes.includes('comandas'));
+assert.equal(routerScope('/comandas.html').current(), 'comandas');
+assert.equal(routerScope('/dashboard.html', true).routes.includes('comandas'), false);
+assert.deepEqual(Array.from(routerScope('/caixa-completo/caixas.html', true).routes), ['caixas', 'comandas']);
+assert.equal(routerScope('/caixa-completo/comandas.html', true).current(), 'comandas');
+assert.match(script, /comandas-print\.css/);
+assert.match(script, /StockOSCodigoBarras/);
+const comandas = await readFile('dist-preview/js/comandas.js', 'utf8');
+assert.match(comandas, /canDeactivate\(\)/);
+assert.match(comandas, /ativacao !== ativacaoVersao/);
+console.log('PASS SPA: 10 routes in production, isolated preview, controllers, POS bridge, mocks, fallback and syntax');

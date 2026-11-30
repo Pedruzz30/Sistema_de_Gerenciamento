@@ -1,4 +1,4 @@
-/* StockOS — SPA shell: the nine management views.
+/* StockOS — SPA shell: management views, with isolated preview environments.
  * Keep the authenticated sidebar/header alive, reuse DOM per route,
  * and never evaluate scripts fetched from an HTML response.
  * Authentication, login and unknown routes retain traditional navigation.
@@ -13,17 +13,28 @@
     fornecedores: { href: '/fornecedores.html', script: '/js/fornecedores.js', css: '/css/fornecedores-refinement.css', bodyClass: 'fornecedores-page' },
     notas: { href: '/notas.html', script: '/js/notas.js', css: '/css/notas-refinement.css', bodyClass: 'notas-page' },
     caixas: { href: '/caixas.html', script: '/js/caixas.js', css: '/css/caixas-refinement.css', bodyClass: 'caixas-page' },
+    comandas: { href: '/comandas.html', script: '/js/comandas.js', css: '/css/comandas-refinement.css', bodyClass: 'comandas-page' },
     cotacoes: { href: '/cotacoes.html', script: '/js/cotacoes.js', css: '/css/cotacoes-refinement.css', bodyClass: 'cotacoes-page' },
     funcionarios: { href: '/funcionarios.html', script: '/js/funcionarios.js', css: '/css/funcionarios-refinement.css', bodyClass: 'funcionarios-page' },
     logs: { href: '/logs.html', script: '/js/logs.js', css: '/css/logs-refinement.css', bodyClass: 'logs-page' },
   };
 
+  // The complete POS preview uses a different in-browser database. Never
+  // mount its HTML or controllers inside the main demo (or vice versa).
+  const completePreview = location.pathname.startsWith('/caixa-completo/');
+  const routePrefix = completePreview ? '/caixa-completo' : '';
+  const allowedRoutes = Object.keys(ROUTES).filter(route =>
+    completePreview ? ['caixas', 'comandas'].includes(route) :
+      !(window.STOCKOS_PREVIEW && route === 'comandas'));
+
   function routeFromUrl(href) {
     let url;
     try { url = new URL(href, location.href); } catch { return null; }
     if (url.origin !== location.origin) return null;
-    const match = /^\/(dashboard|estoque|cardapio|fornecedores|notas|caixas|cotacoes|funcionarios|logs)(?:\.html)?\/?$/.exec(url.pathname);
-    return match ? match[1] : null;
+    if (completePreview && !url.pathname.startsWith(routePrefix + '/')) return null;
+    const path = url.pathname.slice(routePrefix.length);
+    const match = /^\/(dashboard|estoque|cardapio|fornecedores|notas|caixas|comandas|cotacoes|funcionarios|logs)(?:\.html)?\/?$/.exec(path);
+    return match && allowedRoutes.includes(match[1]) ? match[1] : null;
   }
 
   let active = routeFromUrl(location.href);
@@ -36,6 +47,7 @@
   const pages = new Map();
   const loading = new Map();
   const preparing = new Map();
+  const stylesLoading = new Map();
   let navigationId = 0;
 
   function locateVisibleParts() {
@@ -60,24 +72,34 @@
     return entry;
   }
 
-  function ensureStyles(route) {
-    const spec = ROUTES[route];
-    // In original-preview mode, the original page must remain CSS-only.
-    if (window.StockOsDesignReview && window.StockOsDesignReview.mode === 'original') {
-      return Promise.resolve();
-    }
+  function loadStyle(src, route) {
+    if (stylesLoading.has(src)) return stylesLoading.get(src);
     const existing = Array.from(document.querySelectorAll('link[rel="stylesheet"]'))
-      .some(link => new URL(link.href, location.href).pathname === spec.css);
+      .some(link => new URL(link.href, location.href).pathname === src);
     if (existing) return Promise.resolve();
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = spec.css;
+    link.href = src;
     link.dataset.stockosSpaStylesheet = route;
-    return new Promise((resolve, reject) => {
+    const pending = new Promise((resolve, reject) => {
       link.onload = resolve;
-      link.onerror = () => reject(new Error('CSS indisponível: ' + route));
+      link.onerror = () => reject(new Error('CSS indisponível: ' + src));
       document.head.appendChild(link);
+    }).catch(error => {
+      stylesLoading.delete(src);
+      link.remove();
+      throw error;
     });
+    stylesLoading.set(src, pending);
+    return pending;
+  }
+
+  function ensureStyles(route) {
+    const spec = ROUTES[route];
+    const tasks = [];
+    if (route === 'comandas') tasks.push(loadStyle('/css/comandas-print.css', route));
+    if (window.StockOsDesignReview?.mode !== 'original') tasks.push(loadStyle(spec.css, route));
+    return Promise.all(tasks);
   }
 
   // Every route is a standalone HTML page as well as a SPA view.
@@ -112,6 +134,9 @@
     if (!window.StockOSPages || !window.StockOSPages[route]) {
       await loadScript(ROUTES[route].script);
     }
+    if (route === 'caixas' && !window.StockOSCodigoBarras) {
+      await loadScript('/js/codigo-barras.js');
+    }
     if (route === 'caixas' && !window.StockOSPDV) {
       await loadScript('/js/pdv.js');
     }
@@ -128,10 +153,13 @@
     const pending = (async () => {
     if (pages.has(route)) return pages.get(route);
     const spec = ROUTES[route];
-    const response = await fetch(spec.href, {
+    const response = await fetch(routePrefix + spec.href, {
       headers: { Accept: 'text/html' },
       credentials: 'same-origin'
     });
+    if (response.url && routeFromUrl(response.url) !== route) {
+      throw new Error('Redirecionamento para outro ambiente ou sessão');
+    }
     if (!response.ok) throw new Error('Página indisponível (' + response.status + ')');
     if (!(response.headers.get('content-type') || '').includes('text/html')) {
       throw new Error('Resposta não é HTML: ' + route);
@@ -191,7 +219,7 @@
     for (const modal of previous.modals) modal.remove();
     for (const modal of entry.modals) document.body.appendChild(modal);
 
-    document.body.classList.remove('dashboard-page', 'estoque-page', 'cardapio-page', 'fornecedores-page', 'notas-page', 'caixas-page', 'cotacoes-page', 'funcionarios-page', 'logs-page');
+    document.body.classList.remove('dashboard-page', 'estoque-page', 'cardapio-page', 'fornecedores-page', 'notas-page', 'caixas-page', 'comandas-page', 'cotacoes-page', 'funcionarios-page', 'logs-page');
     document.body.classList.add(ROUTES[route].bodyClass);
     document.title = entry.title;
     active = route;
@@ -230,6 +258,15 @@
     window.location.assign(href);
   }
 
+  function mayLeave() {
+    if (window.StockOSPages?.[active]?.canDeactivate?.() === false ||
+        (active === 'caixas' && document.getElementById('modal-pdv')?.classList.contains('open'))) {
+      if (typeof showToast === 'function') showToast('Conclua a operação ou feche o PDV antes de trocar de tela.', 'info');
+      return false;
+    }
+    return true;
+  }
+
   // Coordena a navegação SPA e o histórico do navegador; rotas não suportadas usam navegação tradicional.
   async function navigate(href, mode = 'push') {
     const target = routeFromUrl(href);
@@ -239,8 +276,16 @@
       return;
     }
 
+    if (!mayLeave()) {
+      ++navigationId;
+      // A blocked Back/Forward must keep the URL consistent with the visible DOM.
+      if (mode === 'pop') history.pushState({ stockosSpa: true }, '', routePrefix + ROUTES[active].href);
+      return;
+    }
     // Enforce the same page permissions on client transitions; Spring remains
     // authoritative on every API call and on full HTML navigation.
+    if (typeof usuario !== 'undefined' && usuario.viaPin &&
+        target !== 'caixas' && target !== 'comandas') return fallback(href);
     if (typeof PERMISSOES_POR_PAGINA !== 'undefined' &&
         typeof temAlgumaPermissao === 'function') {
       const required = PERMISSOES_POR_PAGINA[target];
@@ -254,6 +299,10 @@
         prepare(target), ensureStyles(target), ensureScript(target)
       ]);
       if (id !== navigationId) return;
+      if (!mayLeave()) {
+        if (mode === 'pop') history.pushState({ stockosSpa: true }, '', routePrefix + ROUTES[active].href);
+        return;
+      }
       rememberCurrent();
       // Lifecycle initialization checks paginaAtual() (location.pathname).
       // Update the URL *before* mounting the new page.
@@ -285,6 +334,9 @@
       }
       if (route === active) {
         ++navigationId;
+        // Same-page links with a different query may carry an operational
+        // context (e.g. low-stock filter or POS handoff); keep native semantics.
+        if (link.href === location.href) event.preventDefault();
         return;
       }
       event.preventDefault();
@@ -309,7 +361,7 @@
     }, { passive: true });
 
     window.StockOSSPA = {
-      routes: Object.keys(ROUTES),
+      routes: allowedRoutes.slice(),
       current: () => active,
       navigate
     };
