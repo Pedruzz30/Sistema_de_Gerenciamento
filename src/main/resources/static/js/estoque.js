@@ -7,6 +7,7 @@ let todosOsProdutos = [];
 let produtosVisiveis = [];
 let PRODUTOS_POR_PAGINA = 25;
 let stockSort="original",stockLoadVersion=0;
+let mountedStockTable = null;
 let paginaEstoque = 1;
 let filtroNivelAtivo = 'todos';
 let filtroCategoriaAtiva = 'todas';
@@ -32,17 +33,27 @@ async function iniciarEstoqueSPA() {
     if (btnRevenda) btnRevenda.hidden = true;
   }
 
-  filtroNivelAtivo='todos';filtroCategoriaAtiva='todas';paginaEstoque=1;stockSort='original';PRODUTOS_POR_PAGINA=25;
+  const table = document.getElementById('tabela-produtos');
+  const firstMount = mountedStockTable !== table;
+  if (firstMount) {
+    mountedStockTable = table;
+    filtroNivelAtivo='todos';filtroCategoriaAtiva='todas';paginaEstoque=1;stockSort='original';PRODUTOS_POR_PAGINA=25;
+  }
   document.getElementById('stock-sort').onchange=e=>{stockSort=e.target.value;paginaEstoque=1;renderTabela();};
   document.getElementById('stock-size').onchange=e=>{PRODUTOS_POR_PAGINA=[15,25,50,60].includes(Number(e.target.value))?Number(e.target.value):25;paginaEstoque=1;renderTabela();};
-  preencherSelectCategorias('c-categoria');
-  preencherSelectCategorias('e-categoria');
+  if (firstMount) {
+    preencherSelectCategorias('c-categoria');
+    preencherSelectCategorias('e-categoria');
+  }
   // Link do Dashboard apenas filtra a listagem; não movimenta estoque.
   const filtroUrl = new URLSearchParams(window.location.search).get('filtro');
   if (filtroUrl === 'critico' || filtroUrl === 'baixo') {
     filtroNivelAtivo = filtroUrl;
     filtroCategoriaAtiva = 'todas';
     paginaEstoque = 1;
+    document.querySelectorAll('[data-filter-group="categoria"] .filter-btn').forEach((btn, index) => {
+      btn.classList.toggle('active', index === 0);
+    });
     document.querySelectorAll('[data-filter-group="nivel"] .filter-btn').forEach(btn => {
       const tipo = btn.getAttribute('onclick') || '';
       btn.classList.toggle('active', tipo.includes("'" + filtroUrl + "'"));
@@ -54,6 +65,8 @@ async function iniciarEstoqueSPA() {
 window.StockOSPages = window.StockOSPages || {};
 window.StockOSPages.estoque = {
   mount: iniciarEstoqueSPA,
+  deactivate() { ++stockLoadVersion; },
+  canDeactivate() { return !productCreatePending && !stockMutationPending; },
   activate() {
     Object.assign(window, {
       carregarProdutos,

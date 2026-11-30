@@ -540,6 +540,35 @@ function setupStockosModuleSearch(header) {
   }
 }
 
+// Keep the existing nav nodes (and their focus/disclosure state) on ordinary
+// SPA transitions. Permission/structure changes still use the full renderer.
+function updateSidebarActivePage() {
+  const nav = document.getElementById('nav-items');
+  if (!nav) return;
+  const allowed = stockosAllowedNavigation();
+  const links = Array.from(nav.querySelectorAll('a.nav-item'));
+  const routeId = link => {
+    const name = new URL(link.href, location.href).pathname.split('/').filter(Boolean).pop() || '';
+    return name.replace(/\.html$/, '');
+  };
+  const ids = links.map(routeId);
+  if (links.length !== allowed.length || new Set(ids).size !== ids.length ||
+      !allowed.every(item => ids.includes(item.id))) {
+    renderSidebar();
+    return;
+  }
+  const current = paginaAtual();
+  links.forEach((link, index) => {
+    const active = ids[index] === current;
+    link.classList.toggle('active', active);
+    if (active) {
+      link.setAttribute('aria-current', 'page');
+      const group = link.closest('details[data-nav-group]');
+      if (group) group.open = true;
+    } else link.removeAttribute('aria-current');
+  });
+}
+
 function renderSidebar() {
   const nav = document.getElementById('nav-items');
   if (!nav) return;

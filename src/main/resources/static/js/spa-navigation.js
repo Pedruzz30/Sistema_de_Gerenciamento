@@ -104,6 +104,13 @@
       window.navigator?.onLine !== false;
   }
 
+  function removeHint(src) {
+    document.querySelectorAll('link[data-stockos-spa-prefetch]').forEach(link => {
+      if (new URL(link.href, location.href).pathname === src) link.remove();
+    });
+    hintedAssets.delete(src);
+  }
+
   function hintAsset(src, kind) {
     if (hintedAssets.has(src)) return;
     const existing = Array.from(document.querySelectorAll('script[src], link[href]'))
@@ -186,13 +193,13 @@
     if (stylesLoading.has(src)) return stylesLoading.get(src);
     const existing = Array.from(document.querySelectorAll('link[rel="stylesheet"]'))
       .some(link => new URL(link.href, location.href).pathname === src);
-    if (existing) return Promise.resolve();
+    if (existing) { removeHint(src); return Promise.resolve(); }
     const link = document.createElement('link');
     link.rel = 'stylesheet';
     link.href = src;
     link.dataset.stockosSpaStylesheet = route;
     const pending = new Promise((resolve, reject) => {
-      link.onload = resolve;
+      link.onload = () => { removeHint(src); resolve(); };
       link.onerror = () => reject(new Error('CSS indisponível: ' + src));
       document.head.appendChild(link);
     }).catch(error => {
@@ -220,7 +227,7 @@
     script.src = src;
     script.async = false;
     const promise = new Promise((resolve,reject) => {
-      script.onload = resolve;
+      script.onload = () => { removeHint(src); resolve(); };
       script.onerror = () => reject(new Error('Script indisponível: '+src));
       document.body.appendChild(script);
     }).catch(error => {
@@ -335,8 +342,9 @@
     active = route;
 
     // Navigation and user session belong to shared.js and remain mounted.
-    if (typeof renderSidebar === 'function') renderSidebar();
-    if (typeof renderUserCard === 'function') renderUserCard();
+    if (typeof updateSidebarActivePage === 'function') updateSidebarActivePage();
+    else if (typeof renderSidebar === 'function') renderSidebar();
+    // Session/user card is persistent; no need to rewrite it on each route.
     if (typeof aplicarIconesEstaticos === 'function') {
       aplicarIconesEstaticos(main);
     }
@@ -345,6 +353,11 @@
         el.setAttribute('role', 'dialog');
         el.setAttribute('aria-modal', 'true');
       });
+    }
+
+    // Short, non-blocking transition, with no displacement or forced reflow.
+    if (entry.content.animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      entry.content.animate([{opacity: 0.97}, {opacity: 1}], {duration: 120, easing: 'ease-out'});
     }
 
     const lifecycle = window.StockOSPages && window.StockOSPages[route];
