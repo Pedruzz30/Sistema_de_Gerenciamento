@@ -41,7 +41,7 @@ public interface JpaComandaRepository extends JpaRepository<Comanda, Long> {
               and (:status is null or c.status = :status)
             order by c.fechadaEm desc, c.id desc
             """)
-    List<HistoricoLinha> buscarHistorico(
+    org.springframework.data.domain.Slice<HistoricoLinha> buscarHistorico(
             @org.springframework.data.repository.query.Param("filialId") long filialId,
             @org.springframework.data.repository.query.Param("inicio") java.time.LocalDateTime inicio,
             @org.springframework.data.repository.query.Param("fim") java.time.LocalDateTime fim,

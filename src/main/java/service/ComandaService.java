@@ -210,10 +210,10 @@ public class ComandaService {
         }
         if (numero != null) Comanda.validarNumero(numero);
         int tamanho = 25;
-        // Página fixa de 25. Uma página cheia permite consultar a próxima.
+        // Slice consulta uma linha extra, sem COUNT e sem próxima página vazia.
         var registros = comandaRepository.listarHistorico(ProdutoEstoqueService.FILIAL_PADRAO_ID,
                 de.atStartOfDay(), ate.plusDays(1).atStartOfDay(), numero, status, pagina, tamanho);
-        return new PaginaHistorico(de, ate, pagina, registros.size() == tamanho && pagina < 399, registros);
+        return new PaginaHistorico(de, ate, pagina, registros.temProxima() && pagina < 399, registros.registros());
     }
 
     private Resumo resumir(Comanda comanda) {

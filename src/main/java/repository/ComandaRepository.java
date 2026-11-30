@@ -14,7 +14,8 @@ public interface ComandaRepository {
                      java.time.LocalDateTime abertaEm, java.time.LocalDateTime fechadaEm,
                      Long abertaPor, model.StatusVenda statusVenda, Long finalizadaPor, Long canceladaPor,
                      java.math.BigDecimal valorTotal) {}
-    default List<Historico> listarHistorico(long filialId, java.time.LocalDateTime inicio, java.time.LocalDateTime fim,
+    record PaginaHistorico(List<Historico> registros, boolean temProxima) {}
+    default PaginaHistorico listarHistorico(long filialId, java.time.LocalDateTime inicio, java.time.LocalDateTime fim,
                                            Integer numero, Comanda.Status status, int pagina, int tamanho) {
         throw new UnsupportedOperationException("Historico de comandas indisponivel.");
     }
