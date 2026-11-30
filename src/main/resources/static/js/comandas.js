@@ -20,6 +20,9 @@ let nomeEditado = false; // quem está digitando o nome não perde o texto na at
 let escolhaCaixa = null;
 let consultandoCaixas = false;
 let cancelandoVenda = null;
+let historicoVersao = 0;
+let historicoFiltro = null;
+let historicoPagina = 0;
 
 // Apoio próprio: esta tela não carrega o caixas.js, onde ficam os do caixa.
 const escapeHtml = texto => String(texto ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -60,6 +63,8 @@ function tempoAberta(abertaEm) {
 
 async function stockOSMount_comandas() {
   if (typeof paginaAtual === 'function' && paginaAtual() !== 'comandas') return;
+  const secaoHistorico = document.getElementById('comandas-historico');
+  if (secaoHistorico) secaoHistorico.hidden = !(typeof temPermissao === 'function' && temPermissao(PERMISSOES.VER_FINANCAS));
   await carregarComandas();
   if (!atualizador && document.getElementById('comandas-grade')) atualizador = setInterval(() => {
     if (!document.hidden && document.getElementById('comandas-grade')) carregarComandas();
@@ -504,7 +509,67 @@ document.addEventListener('input', event => {
   if (event.target.id === 'comandas-nome-input') nomeEditado = true;
 });
 
+function dataHistorico(valor) {
+  if (!valor) return '—';
+  const data = new Date(valor);
+  return Number.isFinite(data.getTime()) ? data.toLocaleString('pt-BR', {dateStyle:'short',timeStyle:'short'}) : '—';
+}
+function linhaHistorico(c) {
+  const estados = {FECHADA:'Encerrada',CANCELADA:'Cancelada',FINALIZADA:'Finalizada',PARCIALMENTE_CANCELADA:'Parcialmente estornada',RASCUNHO:'Rascunho'};
+  const ru = v => v == null ? '—' : 'RU ' + v;
+  return '<tr><td><strong>Comanda ' + escapeHtml(c.numero) + '</strong><br><small>Venda #' + escapeHtml(c.vendaId) + '</small></td>'
+    + '<td>' + escapeHtml(c.cliente || 'Sem nome') + '</td>'
+    + '<td>' + escapeHtml(estados[c.status] || c.status) + '<br><small>Venda: ' + escapeHtml(estados[c.statusVenda] || c.statusVenda) + '</small></td>'
+    + '<td>' + escapeHtml(dataHistorico(c.abertaEm)) + '<br><small>' + escapeHtml(ru(c.abertaPor)) + '</small></td>'
+    + '<td>' + escapeHtml(dataHistorico(c.fechadaEm)) + '<br><small>Pagamento: ' + escapeHtml(ru(c.finalizadaPor)) + ' · Cancelamento da venda: ' + escapeHtml(ru(c.canceladaPor)) + '</small></td>'
+    + '<td>' + escapeHtml(c.valorTotal == null ? '—' : moeda(c.valorTotal)) + '</td></tr>';
+}
+async function carregarHistoricoComandas(pagina = 0, novoFiltro = true) {
+  const secao = document.getElementById('comandas-historico');
+  if (!secao || secao.hidden) return;
+  const info = document.getElementById('comandas-hist-info');
+  const area = document.getElementById('comandas-hist-resultados');
+  const paginacao = document.getElementById('comandas-hist-paginacao');
+  if (novoFiltro) {
+    const form = document.getElementById('comandas-historico-form');
+    if (!form.reportValidity()) return;
+    historicoFiltro = Object.fromEntries(['inicio','fim','numero','status'].map(chave => [chave,document.getElementById('comandas-hist-' + chave).value]));
+  }
+  if (!historicoFiltro || pagina < 0) return;
+  const versao = ++historicoVersao;
+  const params = new URLSearchParams();
+  for (const [chave,valor] of Object.entries(historicoFiltro)) if (valor) params.set(chave,valor);
+  params.set('pagina',String(pagina));
+  paginacao.hidden = true;
+  area.replaceChildren();
+  area.setAttribute('aria-busy','true');
+  info.textContent = 'Consultando histórico…';
+  try {
+    const resp = await fetch('/api/comandas/historico?' + params);
+    if (!resp.ok) throw Error(await lerErro(resp,'Não foi possível consultar o histórico.'));
+    const dados = await resp.json();
+    if (versao !== historicoVersao || !document.getElementById('comandas-historico')) return;
+    if (!Array.isArray(dados.registros) || dados.pagina !== pagina) throw Error('Resposta de histórico inválida.');
+    historicoPagina = pagina;
+    document.getElementById('comandas-hist-inicio').value = dados.inicio;
+    document.getElementById('comandas-hist-fim').value = dados.fim;
+    historicoFiltro = {...historicoFiltro,inicio:dados.inicio,fim:dados.fim};
+    info.textContent = dados.registros.length ? dados.registros.length + ' atendimentos nesta página.' : 'Nenhum atendimento encontrado nesta página.';
+    area.innerHTML = dados.registros.length ? '<div class="comandas-history-scroll" tabindex="0" aria-label="Tabela de histórico"><table><thead><tr><th>Atendimento</th><th>Cliente</th><th>Situação</th><th>Abertura</th><th>Encerramento / operador</th><th>Total registrado</th></tr></thead><tbody>' + dados.registros.map(linhaHistorico).join('') + '</tbody></table></div>' : '';
+    paginacao.hidden = pagina === 0 && !dados.temProxima;
+    document.getElementById('comandas-hist-pagina').textContent = 'Página ' + (pagina+1);
+    document.getElementById('comandas-hist-anterior').disabled = pagina === 0;
+    document.getElementById('comandas-hist-proxima').disabled = !dados.temProxima;
+  } catch (e) {
+    if (versao !== historicoVersao) return;
+    info.textContent = e.message || 'Histórico indisponível. Tente novamente.';
+  } finally {
+    if (versao === historicoVersao) area.setAttribute('aria-busy','false');
+  }
+}
+
 document.addEventListener('submit', event => {
+  if (event.target?.id === 'comandas-historico-form') { event.preventDefault(); carregarHistoricoComandas(); return; }
   if (event.target && event.target.id === 'comandas-nome-form') { event.preventDefault(); salvarNomeComanda(); }
 });
 
@@ -522,6 +587,8 @@ document.addEventListener('change', event => {
   if (event.target.id === 'nova-comanda-caixa') atualizarDestinoNovaComanda();
 });
 document.addEventListener('click', async event => {
+  const hist = event.target.closest?.('#comandas-hist-anterior,#comandas-hist-proxima');
+  if (hist && !hist.disabled) { carregarHistoricoComandas(historicoPagina + (hist.id.endsWith('proxima') ? 1 : -1),false); return; }
   const controle = event.target.closest?.('[data-comandas-filter],[data-comandas-view],#comandas-limpar,#comandas-anterior,#comandas-proxima,#comandas-copiar,#comandas-imprimir');
   if (controle) {
     if (controle.dataset.comandasFilter) { filtro = controle.dataset.comandasFilter; pagina = 1; }
@@ -554,7 +621,7 @@ window.StockOSPages.comandas = {
   mount: stockOSMount_comandas,
   deactivate() {
     if (atualizador) clearInterval(atualizador);
-    atualizador=null; listaVersao++; detalheVersao++; fecharEscolhaCaixa();
+    atualizador=null; listaVersao++; detalheVersao++; historicoVersao++; fecharEscolhaCaixa();
   },
   activate() {
     Object.assign(window, { carregarComandas, cobrarComanda, selecionarComanda, abrirNovaComanda, fecharNovaComanda, criarComanda, cancelarComandaVaziaCentral, fecharEscolhaCaixa, confirmarEscolhaCaixa });

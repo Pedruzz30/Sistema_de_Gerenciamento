@@ -42,6 +42,17 @@ public Comanda salvar(Comanda comanda) {
     }
 
     @Override
+    public List<Historico> listarHistorico(long filialId, java.time.LocalDateTime inicio, java.time.LocalDateTime fim,
+                                          Integer numero, Comanda.Status status, int pagina, int tamanho) {
+        // Consulta paginada em lote, sem buscar uma venda por linha.
+        return delegate.buscarHistorico(filialId, inicio, fim, numero, status, Comanda.Status.ABERTA,
+                        org.springframework.data.domain.PageRequest.of(pagina, tamanho))
+                .stream().map(l -> new Historico(l.getVendaId(), l.getNumero(), l.getCliente(), l.getStatus(),
+                        l.getAbertaEm(), l.getFechadaEm(), l.getAbertaPor(), l.getStatusVenda(),
+                        l.getFinalizadaPor(), l.getCanceladaPor(), l.getValorTotal())).toList();
+    }
+
+    @Override
     public long contarFechadasEntre(java.time.LocalDateTime inicio, java.time.LocalDateTime fim) {
         return delegate.countByStatusAndFechadaEmGreaterThanEqualAndFechadaEmLessThan(Comanda.Status.FECHADA, inicio, fim);
     }
