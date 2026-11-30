@@ -66,7 +66,7 @@ window.StockOSPages = window.StockOSPages || {};
 window.StockOSPages.estoque = {
   mount: iniciarEstoqueSPA,
   deactivate() { ++stockLoadVersion; },
-  canDeactivate() { return !productCreatePending && !stockMutationPending; },
+  canDeactivate() { return !productCreatePending && !stockMutationPending && !revendaSalvando; },
   activate() {
     Object.assign(window, {
       carregarProdutos,
@@ -747,7 +747,7 @@ async function teclaRevenda(event) {
   const id = event.target.id;
   if ((id === 'r-ean' || id === 'r-fardo-ean') && !(await conferirCodigoRevenda(id))) return;
   const proximo = REVENDA_ORDEM[REVENDA_ORDEM.indexOf(id) + 1];
-  if (proximo) document.getElementById(proximo).focus();
+  if (proximo) document.getElementById(proximo)?.focus();
 }
 
 function numeroRevenda(id) {

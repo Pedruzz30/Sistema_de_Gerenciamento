@@ -176,11 +176,15 @@ async function encerrarCaixa(numero, valorContado, observacao, autorizacao, deix
 
 async function carregarConsolidado() {
   if (!PODE_GERIR_FINANCAS_CAIXA) return;
+  const target = document.getElementById('consolidado-texto');
+  const version = caixasMountVersion;
+  if (!target) return;
   try {
     const resp = await fetch('/api/caixas/consolidado');
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const data = await resp.json();
-    document.getElementById('consolidado-texto').textContent = data.resumo || 'Sem dados';
+    if (version !== caixasMountVersion || document.getElementById('consolidado-texto') !== target) return;
+    target.textContent = data.resumo || 'Sem dados';
     document.getElementById('consolidado-card').hidden = false;
   } catch (err) {
     console.error('Erro ao carregar consolidado:', err);
@@ -986,7 +990,7 @@ window.StockOSPages.caixas = {
   canDeactivate() {
     return !openSending && !movEnviando && !closeSending && !handoffPending;
   },
-  deactivate() { ++caixasLoadVersion; ++caixasMountVersion; ++closeVersion; },
+  deactivate() { ++caixasLoadVersion; ++caixasMountVersion; ++closeVersion; ++cashExtractVersion; },
   activate() {
     Object.assign(window, {
     buttonIcon,

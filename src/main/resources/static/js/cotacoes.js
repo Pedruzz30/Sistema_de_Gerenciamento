@@ -173,7 +173,7 @@ async function stockOSMount_cotacoes(){
   invalidateReport();invalidateHistory();renderResumo();await carregarProdutos();
 }
 window.StockOSPages=window.StockOSPages||{};
-window.StockOSPages.cotacoes={mount:stockOSMount_cotacoes,activate(){Object.assign(window,{carregarProdutos,abrirAba,renderResumo,carregarRelatorio,renderComparacao,carregarHistorico,registrarCotacao,formatarMes,abrirModalCotacao,abrirAba_r,abrirModal,fecharModal,fecharModalSeClicouFora,mostrarAlert,limparAlert});}};
+window.StockOSPages.cotacoes={mount:stockOSMount_cotacoes,deactivate(){++productVersion;++reportVersion;++historyVersion;},canDeactivate(){return !registerPending;},activate(){Object.assign(window,{carregarProdutos,abrirAba,renderResumo,carregarRelatorio,renderComparacao,carregarHistorico,registrarCotacao,formatarMes,abrirModalCotacao,abrirAba_r,abrirModal,fecharModal,fecharModalSeClicouFora,mostrarAlert,limparAlert});}};
 if(/^\/cotacoes(?:\.html)?\/?$/.test(location.pathname))window.StockOSPages.cotacoes.activate();
 document.addEventListener('DOMContentLoaded',stockOSMount_cotacoes);
 })();

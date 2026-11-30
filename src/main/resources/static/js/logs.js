@@ -99,7 +99,7 @@ async function stockOSMount_logs(){
   await carregarLogs();
 }
 window.StockOSPages=window.StockOSPages||{};
-window.StockOSPages.logs={mount:stockOSMount_logs,activate(){Object.assign(window,{carregarLogs,renderResumo,renderTabela,filtrar,fecharModal});}};
+window.StockOSPages.logs={mount:stockOSMount_logs,deactivate(){++version;},activate(){Object.assign(window,{carregarLogs,renderResumo,renderTabela,filtrar,fecharModal});}};
 if(/^\/logs(?:\.html)?\/?$/.test(location.pathname))window.StockOSPages.logs.activate();
 document.addEventListener('DOMContentLoaded',stockOSMount_logs);
 })();

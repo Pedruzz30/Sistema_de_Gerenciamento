@@ -1874,6 +1874,68 @@ try {
   }
   await dono.setViewportSize({width:1366,height:650});
 
+  await passo(dono, 'SPA real: dez módulos, cache, filtros e navegação concorrente', async () => {
+    await dono.goto(`${BASE}/dashboard.html`);
+    await dono.waitForFunction(() => window.StockOSSPA?.current() === 'dashboard');
+    await dono.evaluate(() => {
+      window.__spaShell = document.querySelector('.app > .sidebar');
+      window.__spaDashboardLink = document.querySelector('#nav-items a[href="/dashboard.html"]');
+    });
+    const routes = ['estoque','cardapio','fornecedores','notas','cotacoes','funcionarios','logs','caixas','comandas','dashboard'];
+    const samples = [];
+    for (let round = 0; round < 2; round++) {
+      for (const route of routes) {
+        const result = await dono.evaluate(async route => {
+          await window.StockOSSPA.navigate('/' + route + '.html');
+          return {
+            route: window.StockOSSPA.current(),
+            navigation: window.StockOSSPA.lastNavigation(),
+            shell: window.__spaShell === document.querySelector('.app > .sidebar'),
+            link: window.__spaDashboardLink === document.querySelector('#nav-items a[href="/dashboard.html"]'),
+            body: document.body.classList.contains(route + '-page'),
+            busy: document.querySelector('.main.page').hasAttribute('aria-busy'),
+            active: document.querySelector('#nav-items a[aria-current="page"]')?.getAttribute('href')
+          };
+        }, route);
+        assert.equal(result.route, route);
+        assert.equal(result.active, '/' + route + '.html');
+        assert.ok(result.shell && result.link && result.body && !result.busy);
+        assert.ok(Number.isFinite(result.navigation.shellMs));
+        if (round === 1) assert.equal(result.navigation.cached, true);
+        samples.push({round, ...result.navigation});
+        if (route === 'estoque') {
+          if (round === 0) {
+            await dono.fill('#busca', 'Skol');
+            await dono.selectOption('#stock-sort', 'qty');
+            await dono.selectOption('#stock-size', '15');
+          } else {
+            assert.equal(await dono.locator('#busca').inputValue(), 'Skol');
+            assert.equal(await dono.locator('#stock-sort').inputValue(), 'qty');
+            assert.equal(await dono.locator('#stock-size').inputValue(), '15');
+          }
+        }
+      }
+    }
+    await dono.evaluate(async () => {
+      await Promise.all([
+        window.StockOSSPA.navigate('/cardapio.html'),
+        window.StockOSSPA.navigate('/fornecedores.html'),
+        window.StockOSSPA.navigate('/comandas.html')
+      ]);
+    });
+    assert.equal(await dono.evaluate(() => window.StockOSSPA.current()), 'comandas');
+    await dono.waitForSelector('#comandas-grade');
+    await dono.evaluate(async () => {
+      await window.StockOSSPA.navigate('/fornecedores.html');
+      await window.StockOSSPA.navigate('/dashboard.html');
+    });
+    assert.equal(await dono.evaluate(() => window.StockOSSPA.current()), 'dashboard');
+    const warm = samples.filter(s => s.round === 1).map(s => s.shellMs).sort((a,b)=>a-b);
+    console.log('SPA shell metrics (ms, excludes API completion): ' + JSON.stringify({
+      samples, warmMedian: (warm[4] + warm[5]) / 2, warmMax: warm[9]
+    }));
+  });
+
   await passo(dono, 'PDV: recuperar pagamento com resposta perdida apos fechar a aba', async () => {
     const terminal = await dono.context().newPage();
     terminal.setDefaultTimeout(15000);
