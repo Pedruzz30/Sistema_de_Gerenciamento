@@ -36,7 +36,7 @@ jobs:
           node-version: "22"
 
       - name: Build the demo
-        run: node scripts/build-preview.mjs && node scripts/check-preview.mjs
+        run: npm run test:spa && node scripts/check-preview.mjs
 
       - name: Install browser
         run: |
