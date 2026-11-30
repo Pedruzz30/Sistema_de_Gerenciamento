@@ -225,7 +225,7 @@ async function carregarDetalhe(numero) {
     }
     const detalhe = await resp.json();
     if (numero !== selecionada || versao !== detalheVersao) return;
-    if (Number(detalhe.vendaId) !== vendaSelecionada) {
+    if (Number(detalhe.vendaId) !== vendaSelecionada || Number(detalhe.numero) !== numero) {
       selecionada = null;
       vendaSelecionada = null;
       nomeEditado = false;
