@@ -24,12 +24,23 @@ const bipar = async codigo => {
 try {
   // Menu principal e links antigos abrem a mesma tela canônica.
   await pagina.goto(`${BASE}/dashboard.html`, { waitUntil: 'domcontentloaded' });
-  await pagina.evaluate(() => { window.__mainShell = document.querySelector('.app > .sidebar'); window.__mainDoc = document; });
+  await pagina.evaluate(() => {
+    window.__mainShell = document.querySelector('.app > .sidebar');
+    window.__mainDoc = document;
+    document.addEventListener('click', e => {
+      if (e.target.closest('#nav-items a')) window.__navClickAt = performance.now();
+    }, true);
+  });
   const mainStock = await pagina.evaluate(async () => (await (await fetch('/api/produtos')).json()).length);
   await pagina.locator('#nav-items a[href="/comandas.html"]').click();
   await pagina.waitForURL('**/caixa-completo/comandas.html', { waitUntil: 'domcontentloaded' });
   await pagina.locator('.comanda-cartao', { hasText: 'Comanda 7' }).waitFor();
   assert.ok(await pagina.evaluate(() => window.__mainDoc === document && window.__mainShell === document.querySelector('.app > .sidebar')), 'Dashboard -> Comandas must retain document and sidebar');
+  const firstReady = await pagina.evaluate(async () => {
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    return Math.round(performance.now()-window.__navClickAt);
+  });
+  console.log('Preview Dashboard -> Comandas: click até cartões e dois frames (ms): '+firstReady);
   const completeOrders = await pagina.evaluate(async () => (await (await fetch('/api/comandas')).json()).map(c=>c.numero));
   assert.deepEqual(completeOrders.sort((a,b)=>a-b),[7,12]);
   // Geometria desktop: quatro indicadores na mesma linha, área operacional larga.
@@ -122,6 +133,27 @@ try {
   await pagina.locator('.comanda-cartao[data-comanda="7"]').waitFor();
   assert.ok(await pagina.evaluate(() => window.__mainDoc === document));
   await pagina.setViewportSize({width:1366,height:768});
+  const samples = [];
+  for (const route of ['estoque','comandas','caixas','comandas','dashboard','comandas']) {
+    const href = '/' + route + '.html';
+    const link = pagina.locator('#nav-items a[href="'+href+'"]');
+    const group = link.locator('xpath=ancestor::details');
+    if (await group.count() && !(await group.evaluate(el=>el.open))) await group.locator('summary').click();
+    await link.click();
+    await pagina.waitForFunction(route => window.StockOSSPA?.current() === route,route);
+    if (route === 'comandas') await pagina.locator('.comanda-cartao[data-comanda="7"]').waitFor();
+    if (route === 'estoque') await pagina.locator('#tabela-produtos tr').first().waitFor();
+    if (route === 'caixas') await pagina.locator('#caixas-grid button:has-text("PDV")').first().waitFor();
+    assert.ok(await pagina.evaluate(() => window.__mainDoc === document && window.__mainShell === document.querySelector('.app > .sidebar')));
+    assert.equal(await pagina.locator('#caixa-completo-faixa').count(),route==='comandas'?1:0);
+    samples.push(await pagina.evaluate(async route => {
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      return {route, clickToFramesMs:Math.round(performance.now()-window.__navClickAt), ...window.StockOSSPA.lastNavigation()};
+    },route));
+  }
+  await pagina.locator('#nav-items a[href="/comandas.html"]').click();
+  assert.ok(await pagina.evaluate(() => window.__mainDoc === document),'Click on current Comandas alias must not reload');
+  console.log('Preview cross-module navigation (ms): '+JSON.stringify(samples));
   await pagina.goto(`${BASE}/comandas-demo.html`, { waitUntil: 'domcontentloaded' });
   await pagina.waitForURL('**/caixa-completo/comandas.html', { waitUntil: 'domcontentloaded' });
   await pagina.locator('.comanda-cartao', { hasText: 'Comanda 7' }).waitFor();

@@ -550,8 +550,13 @@
       const caption=banner.querySelector('span');if(caption)caption.textContent='Demonstração · dados fictícios';
       banner.querySelectorAll('select,button').forEach(n=>n.style.cssText='font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:6px;padding:5px 8px');
     }
+    window.StockOSSyncMainPreviewBanner();
   });
-  window.StockOSSyncMainPreviewBanner = () => { banner.hidden = visibleScope() === 'complete'; };
+  window.StockOSSyncMainPreviewBanner = () => {
+    const hidden = visibleScope() === 'complete';
+    banner.hidden = hidden;
+    banner.style.display = hidden ? 'none' : 'flex';
+  };
   window.StockOsPreview={
     reset:()=>{try{localStorage.removeItem(KEY);}catch(_){}location.reload();},
     mode:'mock',scenario:mode, getSeedNotes:()=>JSON.parse(JSON.stringify(db.notas))

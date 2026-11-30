@@ -37,6 +37,8 @@
     let url;
     try { url = new URL(href, location.href); } catch { return null; }
     if (url.origin !== location.origin) return null;
+    if (unifiedPreview && completePreview && /^\/caixa-completo\/?$/.test(url.pathname)) return 'caixas';
+    if (unifiedPreview && /^\/comandas-demo(?:\.html)?\/?$/.test(url.pathname)) return 'comandas';
     const full = url.pathname.startsWith('/caixa-completo/');
     if (!unifiedPreview && completePreview && !full) return null;
     const path = full ? url.pathname.slice('/caixa-completo'.length) : url.pathname;
@@ -479,7 +481,10 @@
         cancelNavigation();
         // Same-page links with a different query may carry an operational
         // context (e.g. low-stock filter or POS handoff); keep native semantics.
-        if (link.href === location.href) event.preventDefault();
+        const destination = new URL(link.href, location.href);
+        const current = new URL(location.href);
+        if (link.href === location.href || (unifiedPreview &&
+            destination.search === current.search && destination.hash === current.hash)) event.preventDefault();
         return;
       }
       event.preventDefault();
