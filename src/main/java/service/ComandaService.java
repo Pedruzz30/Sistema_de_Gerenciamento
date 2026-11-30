@@ -98,9 +98,27 @@ public class ComandaService {
      */
     @Transactional
     public Comanda abrirOuRetomar(Usuario usuario, int numero, String cliente) {
+        return abrirOuRetomar(usuario, numero, cliente, null);
+    }
+
+    /** null: leitura deliberada do cartão; 0: criar somente se livre; positivo: retomar a venda observada. */
+    @Transactional
+    public Comanda abrirOuRetomar(Usuario usuario, int numero, String cliente, Long vendaEsperada) {
         Comanda.validarNumero(numero);
         String nome = Comanda.normalizarCliente(cliente);
+        if (vendaEsperada != null && vendaEsperada < 0) {
+            throw new IllegalArgumentException("Identidade da venda invalida.");
+        }
+        if (vendaEsperada != null && vendaEsperada > 0) {
+            Comanda comanda = comandaObservada(numero, vendaEsperada);
+            travarRascunho(comanda.getVendaId());
+            if (nome != null && !nome.equals(comanda.getCliente())) return trocarCliente(usuario, comanda, nome);
+            return comanda;
+        }
         Optional<Comanda> aberta = comandaRepository.buscarAbertaPorNumero(numero);
+        if (vendaEsperada != null && aberta.isPresent()) {
+            throw new ErroNegocioException("COMANDA_JA_ABERTA", "Este cartão já está ocupado. Escolha outro número.");
+        }
         if (aberta.isPresent()) {
             Comanda comanda = aberta.get();
             if (nome != null && !nome.equals(comanda.getCliente())) {
@@ -338,8 +356,11 @@ public class ComandaService {
                             i.getSubtotal().setScale(2, RoundingMode.HALF_UP));
                 })
                 .toList();
-        Resumo resumo = resumir(comanda);
-        return new Detalhe(comanda.getNumero(), comanda.getVendaId(), comanda.getAbertaEm(), resumo.itens(), resumo.total(), linhas,
+        BigDecimal quantidade = itens.stream().map(VendaItem::getQuantidade)
+                .reduce(BigDecimal.ZERO, BigDecimal::add).stripTrailingZeros();
+        BigDecimal total = itens.stream().map(VendaItem::getSubtotal)
+                .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.HALF_UP);
+        return new Detalhe(comanda.getNumero(), comanda.getVendaId(), comanda.getAbertaEm(), quantidade, total, linhas,
                 comanda.getCliente());
     }
 

@@ -141,7 +141,10 @@ new vm.Script(comandasSource);
 new vm.Script(caixasSource);
 assert.match(comandasSource,/aria-pressed="\$\{c\.numero === selecionada\}"/);
 assert.match(comandasSource,/if \(numero !== selecionada \|\| versao !== detalheVersao\) return;/);
-assert.match(comandasSource,/if \(numero === selecionada && versao === detalheVersao\) mostrarDetalhe\(detalhe\)/);
+assert.match(comandasSource,/if \(Number\(detalhe\.vendaId\) !== vendaSelecionada \|\| Number\(detalhe\.numero\) !== numero\)/);
+assert.match(comandasSource,/if \(numero !== selecionada \|\| versao !== detalheVersao\) return;[\s\S]*?if \(Number\(detalhe\.vendaId\) !== vendaSelecionada \|\| Number\(detalhe\.numero\) !== numero\)[\s\S]*?return;[\s\S]*?mostrarDetalhe\(detalhe\)/);
+assert.match(comandasSource,/vendaEsperada: 0/);
+assert.match(caixasSource,/abrirComandaPDV\(numero, '', venda\)/);
 assert.match(comandasSource,/painel\.scrollIntoView/);
 assert.match(comandasSource,/focoAnterior/);
 assert.match(caixasSource,/stockos-pdv-entry/);
@@ -201,26 +204,32 @@ assert.match(comandasSource,/detalheConfirmado !== selecionada/);
 assert.match(comandasSource,/mostrarDetalhe\(null\);\n  \}\n  selecionada = numero/);
 const tabPending=[], tabRendered=[];
 const detailLoader=comandasSource.slice(comandasSource.indexOf('async function carregarDetalhe('),comandasSource.indexOf('function mostrarDetalhe('));
-const tabApi=vm.runInNewContext(`let selecionada=9,detalheVersao=0;\n${detailLoader}\n({load:carregarDetalhe,select:n=>selecionada=n})`,{
+const tabApi=vm.runInNewContext(`let selecionada=9,vendaSelecionada=90,detalheVersao=0,nomeEditado=false;\n${detailLoader}\n({load:carregarDetalhe,select:(n,v)=>{selecionada=n;vendaSelecionada=v;},state:()=>({selecionada,vendaSelecionada})})`,{
   fetch:url=>new Promise(resolve=>tabPending.push({url,resolve})),
   mostrarDetalhe:d=>tabRendered.push(d?.numero ?? null),
-  mostrarAlert:()=>{},lerErro:async()=> 'Falha'
+  mostrarAlert:()=>{},lerErro:async()=> 'Falha',renderGrade:()=>{}
 });
 const tabFirst=tabApi.load(9);
-tabApi.select(20);
+tabApi.select(20,200);
 const tabSecond=tabApi.load(20);
-tabPending[1].resolve({ok:true,json:async()=>({numero:20})});
+tabPending[1].resolve({ok:true,json:async()=>({numero:20,vendaId:200})});
 await tabSecond;
-tabPending[0].resolve({ok:true,json:async()=>({numero:9})});
+tabPending[0].resolve({ok:true,json:async()=>({numero:9,vendaId:90})});
 await tabFirst;
 assert.equal(tabRendered.join(','),'20');
 const tabOlder=tabApi.load(20);
 const tabNewer=tabApi.load(20);
-tabPending[3].resolve({ok:true,json:async()=>({numero:21})});
+tabPending[3].resolve({ok:true,json:async()=>({numero:20,vendaId:200})});
 await tabNewer;
-tabPending[2].resolve({ok:true,json:async()=>({numero:22})});
+tabPending[2].resolve({ok:true,json:async()=>({numero:20,vendaId:201})});
 await tabOlder;
-assert.equal(tabRendered.join(','),'20,21');
+assert.equal(tabRendered.join(','),'20,20');
+const reused=tabApi.load(20);
+tabPending[4].resolve({ok:true,json:async()=>({numero:20,vendaId:201})});
+await reused;
+assert.equal(tabRendered.at(-1),null,'Cartão reutilizado não deve substituir a seleção');
+assert.equal(tabApi.state().selecionada,null);
+assert.equal(tabApi.state().vendaSelecionada,null);
 console.log('PASS tab primary action and out-of-order detail responses.');
 
 assert.match(dashboard,/version !== dashboardLoadVersion \|\| paginaAtual\(\) !== 'dashboard'/);

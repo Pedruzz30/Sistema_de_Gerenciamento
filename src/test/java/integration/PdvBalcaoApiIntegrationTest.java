@@ -536,6 +536,9 @@ class PdvBalcaoApiIntegrationTest {
         assertTrue(nova != antiga, "Reutilizar cartao gera outra venda");
         String rota = "/api/comandas/" + numero;
         assertTrue(delete(rota + "?vendaEsperada=" + antiga, caixa).getStatusCode().is4xxClientError());
+        assertTrue(post(rota + "/abrir", Map.of("cliente", "Nome antigo", "vendaEsperada", antiga), caixa).getStatusCode().is4xxClientError());
+        assertTrue(post(rota + "/abrir", Map.of("cliente", "Outro cliente", "vendaEsperada", 0), caixa).getStatusCode().is4xxClientError());
+        assertEquals(nova, json(assertOk(post(rota + "/abrir", Map.of("vendaEsperada", nova), caixa))).path("vendaId").asLong());
         assertTrue(put(rota + "/cliente", Map.of("cliente", "Nome antigo", "vendaEsperada", antiga), caixa).getStatusCode().is4xxClientError());
         assertTrue(post(rota + "/cozinha?vendaEsperada=" + antiga, Map.of(), caixa).getStatusCode().is4xxClientError());
         for (long esperada : new long[]{antiga, 0}) {
@@ -547,6 +550,25 @@ class PdvBalcaoApiIntegrationTest {
         assertOk(post("/api/vendas/" + nova + "/itens", Map.of("variacaoId", variacao, "quantidade", "1"), caixa));
         assertBig("5", totalComanda(numero));
         assertVendaDeComandaEncerrada(antiga, variacao);
+    }
+
+    @Test
+    void aberturaEstritaConcorrenteNaoRetomaNemRenomeiaAtendimentoAlheio() throws Exception {
+        int numero = numerosDeComandaLivres(1000, 8999, 1);
+        String rota = "/api/comandas/" + numero;
+        var respostas = executarEmParalelo(
+                () -> post(rota + "/abrir", Map.of("cliente", "Primeiro", "vendaEsperada", 0), caixa),
+                () -> post(rota + "/abrir", Map.of("cliente", "Segundo", "vendaEsperada", 0), gerente));
+        assertEquals(1, respostas.stream().filter(r -> r.getStatusCode().is2xxSuccessful()).count());
+        assertEquals(1, respostas.stream().filter(r -> r.getStatusCode().is4xxClientError()).count());
+        JsonNode vencedora = json(respostas.stream().filter(r -> r.getStatusCode().is2xxSuccessful()).findFirst().orElseThrow());
+        JsonNode atual = json(assertOk(get(rota, caixa)));
+        assertEquals(vencedora.path("vendaId"), atual.path("vendaId"));
+        assertEquals(vencedora.path("cliente"), atual.path("cliente"));
+        long venda = atual.path("vendaId").asLong();
+        assertOk(delete(rota + "?vendaEsperada=" + venda, caixa));
+        assertTrue(post(rota + "/abrir", Map.of("vendaEsperada", venda), caixa).getStatusCode().is4xxClientError());
+        assertTrue(get(rota, caixa).getStatusCode().is4xxClientError());
     }
 
     @Test

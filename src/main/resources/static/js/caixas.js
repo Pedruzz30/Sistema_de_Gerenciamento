@@ -41,16 +41,28 @@ async function stockOSMount_caixas() {
 
 // Vindo da tela Comandas ("Cobrar no caixa"): abre o PDV no caixa aberto, já com a comanda.
 async function cobrarComandaDaTela() {
-  const numero = Number(new URLSearchParams(location.search).get('comanda'));
-  if (!numero) return;
+  const params = new URLSearchParams(location.search);
+  if (!params.has('comanda')) return;
+  const numero = Number(params.get('comanda'));
+  const venda = Number(params.get('venda'));
+  const caixaEscolhido = Number(params.get('caixa'));
   history.replaceState(null, '', location.pathname);
+  if (!Number.isInteger(numero) || numero < 1 || numero > 9999 || !Number.isSafeInteger(venda) || venda <= 0) {
+    showToast('Selecione novamente a comanda na central. O link não identifica um atendimento válido.', 'error');
+    return;
+  }
   const abertos = caixas.filter(c => c.status === 'ABERTO').sort((a, b) => a.numeroCaixa - b.numeroCaixa);
   if (!abertos.length) {
     showToast(`Abra um caixa para cobrar a comanda ${numero}.`, 'error');
     return;
   }
-  await abrirPDV(abertos[0].numeroCaixa);
-  await abrirComandaPDV(numero);
+  const caixa = caixaEscolhido ? abertos.find(c => Number(c.numeroCaixa) === caixaEscolhido) : abertos[0];
+  if (!caixa) {
+    showToast('O caixa selecionado não está mais aberto. Volte à central e escolha outro.', 'error');
+    return;
+  }
+  await abrirPDV(caixa.numeroCaixa);
+  await abrirComandaPDV(numero, '', venda);
 }
 
 // ── Permissões de UI ──────────────────────────────────────────────────────

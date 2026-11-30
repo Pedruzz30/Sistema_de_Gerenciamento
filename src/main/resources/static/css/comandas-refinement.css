@@ -255,3 +255,10 @@ body.comandas-page .comandas-detail-heading-icon,body.comandas-page .comandas-de
 body.comandas-page .comandas-line-qty {margin-right:4px;}
 body.comandas-page .comandas-detail-amount>div>span {display:block;}
 }
+
+/* Ações da central: não escondem a conferência nem alteram o estilo do PDV. */
+body.comandas-page .comandas-operational-tools {margin-top:6px;}
+body.comandas-page .comandas-action-danger {color:var(--danger,#b42318);border-color:currentColor;}
+body.comandas-page #modal-comandas-caixa .modal {max-width:440px;}
+body.comandas-page #nova-comanda-caixa,body.comandas-page #comandas-caixa-select {width:100%;}
+body.comandas-page #comandas-detalhe [hidden],body.comandas-page #nova-comanda-caixa-wrap[hidden] {display:none!important;}
