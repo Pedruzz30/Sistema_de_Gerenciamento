@@ -12,7 +12,7 @@ const canonicalCss=await readFile('src/main/resources/static/app.css','utf8');
 const previewCss=await readFile('dist-preview/app.css','utf8');
 assert.equal(canonicalCss,previewCss,'CSS must use canonical frontend');
 assert.equal(await readFile('src/main/resources/static/js/dashboard.js','utf8'),
-  await readFile('dist-preview/js/dashboard.js','utf8'),
+  (await readFile('dist-preview/js/dashboard.js','utf8')).replace(/\n\/\* preview-scope \*\/ const fetch = [^\n]+/,'') ,
   'Dashboard JS must come from canonical frontend');
 assert.equal(original.slice(original.indexOf('<body')),
   html.slice(html.indexOf('<body')).replace(/<div class="caixa-completo-entry"[\s\S]*?<\/div>/, ''),
@@ -69,10 +69,12 @@ assert.match(caixaPreview,/href="\/caixa-completo\/comandas\.html"/);
 // Caixa completo: as telas reais com o servidor simulado, numa pasta à parte.
 for (const pagina of ['caixas.html','comandas.html']) {
   const completo = await readFile(join('dist-preview','caixa-completo',pagina),'utf8');
-  assert.match(completo,/<head>\n<script src="\/js\/preview-caixa-completo.js"><\/script>/,'Simulador antes de tudo em '+pagina);
+  assert.match(completo,/window.StockOSUnifiedPreview = \{cashMode:"complete"\}/);
+  assert.ok(completo.indexOf('/js/preview-mock.js') < completo.indexOf('/js/preview-caixa-completo.js'));
+  assert.ok(completo.indexOf('/js/preview-caixa-completo.js') < completo.indexOf('/js/shared.js'));
   assert.match(completo,/href="\/app.css"/);
   assert.match(completo,/src="\/js\/preview-design-review\.js"/,'Redesign compartilhado no caixa completo');
-  assert.doesNotMatch(completo,/preview-mock.js|preview-pdv.js/,'Sem a simulação antiga em '+pagina);
+  assert.doesNotMatch(completo,/preview-pdv.js/,'PDV simplificado não inicia no caixa completo');
   if (pagina === 'comandas.html') assert.doesNotMatch(completo,/href="\/css\/comandas-refinement\.css"/,'Refinamento inserido após a paleta');
 }
 assert.match(html,/caixa-completo-entry/,'Atalho para o caixa completo no Dashboard da demonstração');

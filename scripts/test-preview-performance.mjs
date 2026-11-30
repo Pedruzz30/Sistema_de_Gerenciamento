@@ -17,8 +17,13 @@ const pages = {
 };
 for (const [page, expected] of Object.entries(pages)) {
   const html = await readFile('dist-preview/'+page,'utf8');
+  // Management pages share the complete POS adapter to avoid a document
+  // reload when visiting Comandas; login does not need the adapter.
+  const required = page === 'login.html' ? expected : [
+    ...expected.slice(0,3), 'preview-caixa-completo', ...expected.slice(3)
+  ];
   const actual = [...html.matchAll(/<script src="\/js\/(preview-[\w-]+)\.js"><\/script>/g)].map(m=>m[1]);
-  assert.deepEqual(actual,expected,page+' should only load its preview mocks');
+  assert.deepEqual(actual,required,page+' should only load its preview mocks and shared navigation adapter');
   assert.doesNotMatch(html,/<link rel="stylesheet" href="\/css\/[a-z-]+-refinement\.css">/,'Preview refinements load through the design toggle');
   assert.match(html,/<link rel="stylesheet" href="app.css">/,'Canonical styles remain');
 }

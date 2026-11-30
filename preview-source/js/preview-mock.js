@@ -408,6 +408,19 @@
       ticketMedio:quantidade?+(total/quantidade).toFixed(2):0};
   }
   const nativeFetch = window.fetch.bind(window);
+  // Explicit scope is attached by generated preview controllers. External
+  // calls (e.g. a demo test) use the visible page's simulator by default.
+  const visibleScope = () => location.pathname.startsWith('/caixa-completo/') ? 'complete' : 'main';
+  window.StockOSPreviewAPI = {
+    scope: visibleScope,
+    fetch(scope, input, init) {
+      if (scope === 'complete') {
+        const handler = window.StockOSCompletePreview?.fetch;
+        return handler ? handler(input, init) : respond({erro:'Simulador do caixa indisponível'},503);
+      }
+      return window.fetch(input, {...(init || {}), __stockosPreviewScope: 'main'});
+    }
+  };
   window.fetch = function(input,init) {
     const raw = input instanceof Request ? input.url : String(input);
     const url = new URL(raw,location.href);
@@ -415,14 +428,18 @@
     // The SPA pilot may fetch its own canonical HTML. No external network or
     // unsupported preview API is granted additional access.
     if (url.origin === location.origin && method === 'GET' &&
-        /^\/(?:dashboard|estoque|cardapio|fornecedores|notas|caixas|cotacoes|funcionarios|logs)\.html$/.test(url.pathname)) {
+        /^(?:\/(?:dashboard|estoque|cardapio|fornecedores|notas|caixas|cotacoes|funcionarios|logs)|\/caixa-completo\/(?:caixas|comandas))\.html$/.test(url.pathname)) {
       return nativeFetch(input,init);
+    }
+    if (url.origin === location.origin && url.pathname.startsWith('/api/') &&
+        (init?.__stockosPreviewScope || visibleScope()) === 'complete') {
+      return window.StockOSPreviewAPI.fetch('complete',input,init);
     }
     return handle(input,init);
   };
   // No deploy público, nunca confundir o preview com o backend real.
   document.addEventListener('DOMContentLoaded',()=>{
-    if(location.pathname.endsWith('/caixas.html')) {
+    if(location.pathname === '/caixas.html') {
       window.abrirPDV=()=>window.alert('O PDV completo é integrado ao backend. Esta prévia simula estoque e operação básica de caixa.');
     }
   });
@@ -527,12 +544,19 @@
   document.addEventListener('DOMContentLoaded',mountScaleSummary);
   document.addEventListener('DOMContentLoaded',()=>{
     document.body.appendChild(banner);
+    banner.hidden = visibleScope() === 'complete';
     if(window.StockOsDesignReview?.mode!=='original'){
       banner.style.cssText='display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 20px;padding:8px 12px;font:12px system-ui;color:var(--ink-3);border:1px solid var(--rule);border-radius:8px;background:var(--paper-raised)';
       const caption=banner.querySelector('span');if(caption)caption.textContent='Demonstração · dados fictícios';
       banner.querySelectorAll('select,button').forEach(n=>n.style.cssText='font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--rule);border-radius:6px;padding:5px 8px');
     }
+    window.StockOSSyncMainPreviewBanner();
   });
+  window.StockOSSyncMainPreviewBanner = () => {
+    const hidden = visibleScope() === 'complete';
+    banner.hidden = hidden;
+    banner.style.display = hidden ? 'none' : 'flex';
+  };
   window.StockOsPreview={
     reset:()=>{try{localStorage.removeItem(KEY);}catch(_){}location.reload();},
     mode:'mock',scenario:mode, getSeedNotes:()=>JSON.parse(JSON.stringify(db.notas))

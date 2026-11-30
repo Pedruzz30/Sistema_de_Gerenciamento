@@ -1,7 +1,8 @@
 /* Preview-only purchase invoice simulation. No backend, fiscal issuance or payment. */
 (() => {
   'use strict';
-  const original = window.fetch.bind(window);
+  const base = window.fetch.bind(window);
+  const original = (input,init) => base(input,{...(init||{}),__stockosPreviewScope:'main'});
   const KEY = 'stockos-preview-notes-'+(window.StockOsPreview?.scenario || 'basic')+'-v1';
   const load = () => { try { const v=JSON.parse(localStorage.getItem(KEY)||'null');return Array.isArray(v)?v:null; } catch {return null;} };
   let notas = load() || (window.StockOsPreview?.getSeedNotes?.() || []);
@@ -131,6 +132,7 @@
     slot.append(botao);
   }
   window.fetch = async (input,init={}) => {
+    if ((init.__stockosPreviewScope || window.StockOSPreviewAPI?.scope()) === 'complete') return window.StockOSCompletePreview.fetch(input,init);
     const url=urlFor(input); const path=url.pathname;
     const method=String(init.method||(input instanceof Request?input.method:'GET')).toUpperCase();
     if(url.origin!==location.origin || !path.startsWith('/api/notas'))return original(input,init);

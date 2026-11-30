@@ -1,6 +1,7 @@
 /* Browser-only PDV walkthrough. Does not execute real sales or payments. */
 (() => {
   'use strict';
+  const previewFetch = (input,init) => window.StockOSPreviewAPI ? window.StockOSPreviewAPI.fetch('main',input,init) : fetch(input,init);
   const create=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;};
   const PREVIEW_PDV_CSS = `
     .stockos-preview-pdv__dialog {display:flex;flex-direction:column;min-height:0;}
@@ -142,12 +143,12 @@
     terminalOpening=true;
     let products;
     try {
-      const [boxesResponse,productsResponse]=await Promise.all([fetch('/api/caixas'),fetch('/api/produtos')]);
+      const [boxesResponse,productsResponse]=await Promise.all([previewFetch('/api/caixas'),previewFetch('/api/produtos')]);
       if(!boxesResponse.ok||!productsResponse.ok)throw Error('Não foi possível carregar caixa e estoque.');
       const boxes=await boxesResponse.json();
       if(!boxes.some(c=>c.numeroCaixa===numero&&c.status==='ABERTO'))throw Error('Abra o caixa antes de simular uma venda.');
       products=previewTerminalProducts(await productsResponse.json());
-      if(!/\/caixas(?:\.html)?\/?$/.test(location.pathname))return;
+      if(!/^\/caixas(?:\.html)?\/?$/.test(location.pathname))return;
     }catch(e){alert(e.message);return;}finally{terminalOpening=false;}
     const previousFocus=document.activeElement;
     const overlay=create('div','stockos-terminal');overlay.id='stockos-preview-pdv';
@@ -278,7 +279,7 @@
       }
       processing=true;render();
       try{
-        const response=await fetch('/api/preview/transacoes/venda',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(pending)});
+        const response=await previewFetch('/api/preview/transacoes/venda',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(pending)});
         if(!response.ok){
           const error=await response.json().catch(()=>({}));
           // Known validation rejections did not commit; an ambiguous failure retains the exact payload.
@@ -297,7 +298,7 @@
     if(!/\/caixas(?:\.html)?\/?$/.test(location.pathname))return;
     if(window.StockOsDesignReview?.mode!=='original'){window.abrirPDV=openPreviewTerminal;return;}
     window.abrirPDV=async numero=>{
-      const boxes=await (await fetch('/api/caixas')).json();
+      const boxes=await (await previewFetch('/api/caixas')).json();
       if(!boxes.some(c=>c.numeroCaixa===numero&&c.status==='ABERTO')){alert('Abra o caixa antes de simular uma venda.');return;}
       document.getElementById('stockos-preview-pdv')?.remove();
       const overlay=create('div','stockos-preview-pdv');overlay.id='stockos-preview-pdv';
@@ -307,7 +308,7 @@
       const title=create('h2','stockos-preview-pdv__title','PDV de demonstração · Caixa '+numero);title.style.margin='0';head.append(title);
       const close=create('button','stockos-preview-pdv__close','Fechar');close.type='button';close.onclick=()=>overlay.remove();head.append(close);modal.append(head);
       const info=create('p','stockos-preview-pdv__info','Escolha produtos do estoque fictício. Nenhuma venda, pagamento ou emissão fiscal é real.');info.style.opacity='.8';modal.append(info);
-      const products=(await (await fetch('/api/produtos')).json()).filter(p=>p.ativo!==false&&p.quantidadeAtual>0);
+      const products=(await (await previewFetch('/api/produtos')).json()).filter(p=>p.ativo!==false&&p.quantidadeAtual>0);
       const navigation=create('div','stockos-preview-pdv__navigation');
       const showCatalog=create('button','stockos-preview-pdv__tab','Produtos');
       const showCart=create('button','stockos-preview-pdv__tab','Pedido · 0 itens');
@@ -398,7 +399,7 @@
           // The idempotency key survives a retry of this same cart.
           if(!pendingKey)pendingKey=window.crypto?.randomUUID?.() || ('pdv_'+Date.now()+'_'+Math.random().toString(36).slice(2));
           const key=pendingKey;
-          const response=await fetch('/api/preview/transacoes/venda',{
+          const response=await previewFetch('/api/preview/transacoes/venda',{
             method:'POST',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({
               idempotencyKey:key,numeroCaixa:numero,
