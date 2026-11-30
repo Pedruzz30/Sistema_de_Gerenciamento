@@ -135,6 +135,8 @@ try {
   await pagina.locator('.comanda-cartao[data-comanda="7"]').waitFor();
   assert.ok(await pagina.evaluate(() => window.__spaSidebar === document.querySelector('.app > .sidebar')));
   assert.equal(await pagina.evaluate(() => window.StockOSSPA.current()), 'comandas');
+  assert.equal(await pagina.evaluate(() => window.StockOSSPA.lastNavigation()?.route), 'comandas');
+  assert.equal(await pagina.locator('.main.page').getAttribute('aria-busy'), null);
   assert.equal(await pagina.locator('link[href="/css/comandas-print.css"]').count(), 1);
   await pagina.fill('#comandas-busca', 'c007');
   await pagina.locator('#nav-items a[href="/caixa-completo/caixas.html"]').click();
@@ -144,6 +146,7 @@ try {
   await pagina.goBack({waitUntil:'commit'});
   await pagina.waitForFunction(() => window.StockOSSPA?.current() === 'comandas');
   assert.equal(await pagina.locator('#comandas-busca').inputValue(), 'c007');
+  assert.equal(await pagina.evaluate(() => window.StockOSSPA.lastNavigation()?.cached), true);
   assert.equal(await pagina.locator('.comanda-cartao').count(), 1);
   await pagina.goForward({waitUntil:'commit'});
   await pagina.waitForFunction(() => window.StockOSSPA?.current() === 'caixas');

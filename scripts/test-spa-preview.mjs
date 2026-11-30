@@ -35,7 +35,7 @@ const doc = {
   body: {children:[],classList:{contains(){return true;}}},
   addEventListener(event,fn){handlers.set(event,fn);}
 };
-const location = {href:'https://example.com/dashboard.html',origin:'https://example.com'};
+const location = new URL('https://example.com/dashboard.html');
 const sandbox = {document:doc,location,window:{},URL,console,Map,Promise};
 vm.runInNewContext(script,sandbox);
 assert.equal(sandbox.window.StockOSSPA,undefined,'No router when header missing');
@@ -147,6 +147,11 @@ assert.deepEqual(Array.from(routerScope('/caixa-completo/caixas.html', true).rou
 assert.equal(routerScope('/caixa-completo/comandas.html', true).current(), 'comandas');
 assert.match(script, /comandas-print\.css/);
 assert.match(script, /StockOSCodigoBarras/);
+assert.match(script, /connection\?\.saveData/);
+assert.match(script, /requestIdleCallback/);
+assert.match(script, /link\.rel = 'prefetch'/);
+assert.match(script, /lastNavigation:/);
+assert.match(script, /pendingNavigation\?\.id === id/);
 const comandas = await readFile('dist-preview/js/comandas.js', 'utf8');
 assert.match(comandas, /canDeactivate\(\)/);
 assert.match(comandas, /ativacao !== ativacaoVersao/);
