@@ -326,6 +326,7 @@
 
     clearOpenOverlays();
     // Dispose route-local visualizations before caching/detaching their DOM.
+    if (active === 'caixas') window.StockOSPDV?.deactivate?.();
     const previousLifecycle=window.StockOSPages && window.StockOSPages[active];
     if(typeof previousLifecycle?.deactivate==='function')previousLifecycle.deactivate();
 

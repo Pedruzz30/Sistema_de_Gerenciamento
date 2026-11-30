@@ -123,6 +123,8 @@ ctx.window.StockOSPages.fornecedores.activate();
 assert.equal(ctx.window.renderTabela,supplierTable,'Supplier handlers failed to restore');
 vm.runInContext(await readFile('dist-preview/js/pdv.js','utf8'),ctx,{filename:'pdv.js'});
 assert.equal(typeof ctx.window.StockOSPDV.activate,'function');
+assert.equal(typeof ctx.window.StockOSPDV.deactivate,'function');
+assert.equal(typeof ctx.window.StockOSPDV.mount,'function');
 ctx.window.StockOSPDV.activate();
 assert.equal(typeof ctx.window.finalizarVendaPDV,'function');
 
