@@ -11,9 +11,10 @@ let fornecedorVincularId = null;
 
 // ── Init ──────────────────────────────────────────────────────────────────
 
+let supplierLoadVersion = 0, supplierProductVersion = 0;
 async function stockOSMount_fornecedores() {
   if (typeof paginaAtual === 'function' && paginaAtual() !== 'fornecedores') return;
-  carregarTudo();
+  await carregarTudo();
 }
 
 async function carregarTudo() {
@@ -23,15 +24,21 @@ async function carregarTudo() {
 // ── API ───────────────────────────────────────────────────────────────────
 
 async function carregarFornecedores() {
+  const table = document.getElementById('tabela-fornecedores');
+  if (!table) return;
+  const version = ++supplierLoadVersion;
+  const current = () => version === supplierLoadVersion && document.getElementById('tabela-fornecedores') === table;
   try {
     const resp = await fetch('/api/fornecedores');
     if (!resp.ok) throw new Error();
     const dados=await resp.json();
+    if (!current()) return;
     if(!Array.isArray(dados))throw new Error('Resposta inválida');
     todosFornecedores=dados;
     renderTabela();
   } catch {
-    document.getElementById('tabela-fornecedores').innerHTML =
+    if (!current()) return;
+    table.innerHTML =
       '<tr><td colspan="6" class="empty">Erro ao carregar fornecedores.</td></tr>';
     document.getElementById('table-count').textContent='Indisponível';
     document.getElementById('fornecedor-summary').innerHTML='<div class="page-summary-card">Resumo indisponível. Atualize a página para tentar novamente.</div>';
@@ -39,12 +46,17 @@ async function carregarFornecedores() {
 }
 
 async function carregarProdutos() {
+  const table = document.getElementById('tabela-fornecedores');
+  if (!table) return;
+  const version = ++supplierProductVersion;
+  const current = () => version === supplierProductVersion && document.getElementById('tabela-fornecedores') === table;
   try {
     const resp = await fetch('/api/produtos');
     if (!resp.ok) throw new Error();
-    todosProdutos = await resp.json();
+    const data = await resp.json();
+    if (current()) todosProdutos = Array.isArray(data) ? data : [];
   } catch {
-    todosProdutos = [];
+    if (current()) todosProdutos = [];
   }
 }
 
@@ -538,6 +550,8 @@ function limparAlert(id) {
 window.StockOSPages = window.StockOSPages || {};
 window.StockOSPages.fornecedores = {
   mount: stockOSMount_fornecedores,
+  deactivate() { ++supplierLoadVersion; ++supplierProductVersion; ++linkVersion; },
+  canDeactivate() { return !supplierCreatePending && !linkPending; },
   activate() {
     Object.assign(window, {
     carregarTudo,

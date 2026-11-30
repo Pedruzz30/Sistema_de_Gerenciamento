@@ -11,6 +11,9 @@ let caixas               = [];
 let tipoMovAtual         = null;
 let numeroCaixaAtual     = null;
 let numeroCaixaEncerrar  = null;
+let caixasLoadVersion = 0;
+let caixasMountVersion = 0;
+let handoffPending = false;
 
 const FORMATO_MOEDA = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -34,9 +37,16 @@ const PODE_GERIR_FINANCAS_CAIXA = temPermissao(PERMISSOES.VER_FINANCAS);
 
 async function stockOSMount_caixas() {
   if (typeof paginaAtual === 'function' && paginaAtual() !== 'caixas') return;
+  const version = ++caixasMountVersion;
+  const grid = document.getElementById('caixas-grid');
   aplicarPermissoesUI();
   await carregarCaixas();
-  await cobrarComandaDaTela();
+  if (version !== caixasMountVersion || !grid || document.getElementById('caixas-grid') !== grid) return;
+  if (new URLSearchParams(location.search).has('comanda')) {
+    handoffPending = true;
+    try { await cobrarComandaDaTela(); }
+    finally { handoffPending = false; }
+  }
 }
 
 // Vindo da tela Comandas ("Cobrar no caixa"): abre o PDV no caixa aberto, já com a comanda.
@@ -117,14 +127,21 @@ function mensagemSemPermissao(tipo) {
 // ── API ───────────────────────────────────────────────────────────────────
 
 async function carregarCaixas() {
+  const grid = document.getElementById('caixas-grid');
+  if (!grid) return;
+  const version = ++caixasLoadVersion;
+  const current = () => version === caixasLoadVersion && document.getElementById('caixas-grid') === grid;
   try {
     const resp = await fetch('/api/caixas');
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    caixas = await resp.json();
+    const data = await resp.json();
+    if (!current()) return;
+    caixas = data;
     renderCaixas();
     renderResumo();
   } catch (err) {
-    document.getElementById('caixas-grid').innerHTML =
+    if (!current()) return;
+    grid.innerHTML =
       '<div class="empty">Erro ao carregar caixas. Verifique o servidor.</div>';
     console.error(err);
   }
@@ -159,11 +176,15 @@ async function encerrarCaixa(numero, valorContado, observacao, autorizacao, deix
 
 async function carregarConsolidado() {
   if (!PODE_GERIR_FINANCAS_CAIXA) return;
+  const target = document.getElementById('consolidado-texto');
+  const version = caixasMountVersion;
+  if (!target) return;
   try {
     const resp = await fetch('/api/caixas/consolidado');
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const data = await resp.json();
-    document.getElementById('consolidado-texto').textContent = data.resumo || 'Sem dados';
+    if (version !== caixasMountVersion || document.getElementById('consolidado-texto') !== target) return;
+    target.textContent = data.resumo || 'Sem dados';
     document.getElementById('consolidado-card').hidden = false;
   } catch (err) {
     console.error('Erro ao carregar consolidado:', err);
@@ -966,6 +987,10 @@ function escapeHtml(str) {
 window.StockOSPages = window.StockOSPages || {};
 window.StockOSPages.caixas = {
   mount: stockOSMount_caixas,
+  canDeactivate() {
+    return !openSending && !movEnviando && !closeSending && !handoffPending;
+  },
+  deactivate() { ++caixasLoadVersion; ++caixasMountVersion; ++closeVersion; ++cashExtractVersion; },
   activate() {
     Object.assign(window, {
     buttonIcon,

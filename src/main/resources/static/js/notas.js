@@ -158,11 +158,20 @@ async function carregarFornecedores() {
   }
 }
 
+let noteProductVersion = 0;
 async function carregarTodosProdutos() {
+  const table = document.getElementById('tabela-notas');
+  if (!table) return;
+  const version = ++noteProductVersion;
+  const current = () => version === noteProductVersion && document.getElementById('tabela-notas') === table;
   try {
     const resp = await fetch('/api/produtos');
-    todosOsProdutos = await resp.json();
+    if (!resp.ok) throw Error('Falha na consulta');
+    const data = await resp.json();
+    if (!current()) return;
+    todosOsProdutos = Array.isArray(data) ? data : [];
   } catch {
+    if (!current()) return;
     todosOsProdutos = [];
   }
 
@@ -1206,6 +1215,8 @@ async function confirmarImportacaoXml() {
 window.StockOSPages = window.StockOSPages || {};
 window.StockOSPages.notas = {
   mount: stockOSMount_notas,
+  deactivate() { ++noteListVersion; ++noteSupplierLoadVersion; ++noteProductVersion; },
+  canDeactivate() { return !noteListMutation && !noteOpening && !noteItemPending && !noteFinalPending; },
   activate() {
     Object.assign(window, {
     abrirModalXml,

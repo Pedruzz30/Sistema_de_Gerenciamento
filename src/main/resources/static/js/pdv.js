@@ -2261,6 +2261,7 @@ function atalhosTeclasPDV(event) {
 // A comanda guardada e a venda paga mandam para a cozinha o que é dela (o servidor imprime).
 
 let cozinhaLigada = false;
+let kitchenPollTimer = null, kitchenPollVersion = 0;
 let cozinhaPodeConfigurar = false;
 
 function enviarCozinhaPDV(numero) {
@@ -2275,11 +2276,13 @@ function enviarCozinhaPDV(numero) {
 }
 
 async function atualizarSituacaoCozinha() {
-  if (document.hidden) return;
+  if (document.hidden || (!document.getElementById('btn-cozinha') && !document.getElementById('pdv-cozinha'))) return;
+  const version = ++kitchenPollVersion;
   try {
     const resp = await fetch('/api/cozinha/situacao');
     if (!resp.ok) return;
     const situacao = await resp.json();
+    if (version !== kitchenPollVersion) return;
     cozinhaLigada = situacao.ligada;
     const mostrar = situacao.ligada || temAlgumaPermissao([PERMISSOES.VER_FINANCAS, PERMISSOES.EDITAR_ESTOQUE]);
     const botao = document.getElementById('btn-cozinha');
@@ -2399,11 +2402,18 @@ if (typeof document.addEventListener === 'function') document.addEventListener('
   setTimeout(carregarPedidosCozinha, 3000);
 });
 
-// Só na tela do caixa de verdade: os testes rodam este arquivo sem página.
-if (typeof document.getElementById === 'function'
-    && (document.getElementById('btn-cozinha') || document.getElementById('pdv-cozinha'))) {
-  atualizarSituacaoCozinha();
-  setInterval(atualizarSituacaoCozinha, 20000);
+// Start/stop with the mounted cash view; loading a script alone must not
+// start a network poll, and a detached view must not keep polling.
+function iniciarPollingCozinha() {
+  if (kitchenPollTimer !== null || typeof document.getElementById !== 'function' ||
+      (!document.getElementById('btn-cozinha') && !document.getElementById('pdv-cozinha'))) return;
+  void atualizarSituacaoCozinha();
+  kitchenPollTimer = setInterval(atualizarSituacaoCozinha, 20000);
+}
+function pararPollingCozinha() {
+  ++kitchenPollVersion;
+  if (kitchenPollTimer !== null) clearInterval(kitchenPollTimer);
+  kitchenPollTimer = null;
 }
 
 // ── Tirar item já lançado numa comanda ──────────────────────────────────
@@ -3679,6 +3689,8 @@ document.addEventListener('input', event => {
 });
 
 window.StockOSPDV = {
+  mount: iniciarPollingCozinha,
+  deactivate: pararPollingCozinha,
   activate() {
     Object.assign(window, {
       abrirPDV,
@@ -3807,6 +3819,7 @@ window.StockOSPDV = {
       primeiroAlertaDisponibilidade,
       capacidadeDisponivelItem,
     });
+    iniciarPollingCozinha();
   }
 };
 if (/^\/caixas(?:\.html)?\/?$/.test(location.pathname)) window.StockOSPDV.activate();

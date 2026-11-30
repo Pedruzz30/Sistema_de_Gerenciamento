@@ -20,6 +20,9 @@ let nomeEditado = false; // quem está digitando o nome não perde o texto na at
 let escolhaCaixa = null;
 let consultandoCaixas = false;
 let cancelandoVenda = null;
+let operacoesPendentes = 0;
+let ativacaoVersao = 0;
+const telaAtiva = () => !!document.getElementById('comandas-grade');
 
 // Apoio próprio: esta tela não carrega o caixas.js, onde ficam os do caixa.
 const escapeHtml = texto => String(texto ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -60,7 +63,9 @@ function tempoAberta(abertaEm) {
 
 async function stockOSMount_comandas() {
   if (typeof paginaAtual === 'function' && paginaAtual() !== 'comandas') return;
+  const ativacao = ativacaoVersao;
   await carregarComandas();
+  if (ativacao !== ativacaoVersao || !telaAtiva()) return;
   if (!atualizador && document.getElementById('comandas-grade')) atualizador = setInterval(() => {
     if (!document.hidden && document.getElementById('comandas-grade')) carregarComandas();
   }, 10000);
@@ -74,6 +79,7 @@ function estadoLista(estado, mensagem) {
 }
 
 async function carregarComandas() {
+  if (!telaAtiva()) return;
   const versao = ++listaVersao;
   try {
     const resp = await fetch('/api/comandas');
@@ -290,7 +296,7 @@ async function selecionarComanda(numero, mostrarNoMobile = false, vendaEsperada 
   vendaSelecionada = venda;
   renderGrade();
   await carregarDetalhe(numero);
-  if (mostrarNoMobile && numero === selecionada && document.querySelector('.app.stockos-shell-v2') && window.innerWidth <= 1150 && !document.getElementById('comandas-detalhe-conteudo').hidden) {
+  if (telaAtiva() && mostrarNoMobile && numero === selecionada && document.querySelector('.app.stockos-shell-v2') && window.innerWidth <= 1150 && !document.getElementById('comandas-detalhe-conteudo').hidden) {
     const painel = document.getElementById('comandas-detalhe');
     painel.scrollIntoView({ block: 'start', behavior: 'instant' });
     painel.focus({ preventScroll: true });
@@ -305,6 +311,7 @@ async function salvarNomeComanda() {
   const botao = document.getElementById('btn-salvar-nome');
   if (botao.disabled) return;
   botao.disabled = true;
+  operacoesPendentes++;
   try {
     const resp = await fetch(`/api/comandas/${numero}/cliente`, {
       method: 'PUT',
@@ -318,6 +325,7 @@ async function salvarNomeComanda() {
   } catch (error) {
     mostrarAlert('alert-comandas', error.message, 'error');
   } finally {
+    operacoesPendentes--;
     botao.disabled = false;
   }
 }
@@ -347,6 +355,7 @@ function atualizarDestinoNovaComanda() {
 }
 
 async function abrirNovaComanda() {
+  const ativacao = ativacaoVersao;
   limparAlert('alert-nova-comanda');
   const campo = document.getElementById('nova-comanda-numero');
   const ocupados = new Set(comandas.map(c => c.numero));
@@ -361,12 +370,14 @@ async function abrirNovaComanda() {
   wrap.hidden = true;
   try {
     const abertos = await consultarCaixasAbertos();
+    if (ativacao !== ativacaoVersao || !telaAtiva()) return;
     destino.innerHTML += opcoesCaixa(abertos);
     wrap.hidden = !abertos.length;
     destino.value = abertos.length ? String(abertos[0].numeroCaixa) : '';
     atualizarDestinoNovaComanda();
     if (!abertos.length) document.getElementById('nova-comanda-explica').textContent = 'Nenhum caixa aberto: a comanda fica aberta aqui, vazia. Os itens entram pelo celular do atendente ou quando abrirem um caixa.';
   } catch (e) {
+    if (ativacao !== ativacaoVersao || !telaAtiva()) return;
     document.getElementById('nova-comanda-explica').textContent = 'Não foi possível consultar os caixas. Você pode abrir a comanda sem encaminhar ao PDV.';
   }
   document.getElementById('modal-nova-comanda').classList.add('open');
@@ -393,6 +404,7 @@ async function criarComanda() {
   const botao = document.getElementById('btn-criar-comanda');
   if (botao.disabled) return;
   botao.disabled = true;
+  operacoesPendentes++;
   try {
     // Abre aqui mesmo (com o nome); com caixa aberto, o PDV retoma a comanda já aberta.
     const resp = await fetch(`/api/comandas/${numero}/abrir`, {
@@ -416,6 +428,7 @@ async function criarComanda() {
   } catch (error) {
     mostrarAlert('alert-nova-comanda', error.message, 'error');
   } finally {
+    operacoesPendentes--;
     botao.disabled = false;
   }
 }
@@ -552,9 +565,15 @@ document.addEventListener('click', async event => {
 window.StockOSPages = window.StockOSPages || {};
 window.StockOSPages.comandas = {
   mount: stockOSMount_comandas,
+  canDeactivate() {
+    return operacoesPendentes === 0 && !consultandoCaixas && cancelandoVenda === null;
+  },
   deactivate() {
     if (atualizador) clearInterval(atualizador);
-    atualizador=null; listaVersao++; detalheVersao++; fecharEscolhaCaixa();
+    atualizador=null; listaVersao++; detalheVersao++; ativacaoVersao++; fecharEscolhaCaixa();
+    // Do not keep a previously confirmed sale actionable when returning.
+    selecionada = null; vendaSelecionada = null; nomeEditado = false;
+    if (telaAtiva()) { mostrarDetalhe(null); renderGrade(); }
   },
   activate() {
     Object.assign(window, { carregarComandas, cobrarComanda, selecionarComanda, abrirNovaComanda, fecharNovaComanda, criarComanda, cancelarComandaVaziaCentral, fecharEscolhaCaixa, confirmarEscolhaCaixa });

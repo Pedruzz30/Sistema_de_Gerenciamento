@@ -17,7 +17,12 @@ async function stockOSMount_cardapio() {
   await recarregarDados();
 }
 
+let menuLoadVersion = 0;
 async function recarregarDados() {
+  const table = document.getElementById('tabela-itens');
+  if (!table) return;
+  const version = ++menuLoadVersion;
+  const current = () => version === menuLoadVersion && document.getElementById('tabela-itens') === table;
   limparAlertaPagina();
 
   try {
@@ -42,20 +47,21 @@ async function recarregarDados() {
       throw new Error(erros.filter(Boolean).join(' '));
     }
 
-    cardapioCategorias = await categoriasResp.json();
-    cardapioItens = await itensResp.json();
-    cardapioDisponibilidadePorItem = disponibilidadeResp.ok
-      ? normalizarDisponibilidadeCardapio(await disponibilidadeResp.json())
-      : {};
-    cardapioItens.forEach(function (item) {
-      item.disponibilidadeOperacional = cardapioDisponibilidadePorItem[item.id] || null;
-    });
-    cardapioProdutos = (await produtosResp.json()).filter(function (produto) {
-      return produto && produto.controladoPorEstoque;
-    });
-    cardapioGruposModificadores = await gruposResp.json();
-    cardapioUnidades = await unidadesResp.json();
-    cardapioVariacoes = await carregarVariacoesCardapioAdmin();
+    const [categorias, itens, produtos, grupos, unidades, disponibilidade] = await Promise.all([
+      categoriasResp.json(), itensResp.json(), produtosResp.json(), gruposResp.json(), unidadesResp.json(),
+      disponibilidadeResp.ok ? disponibilidadeResp.json().then(normalizarDisponibilidadeCardapio) : Promise.resolve({})
+    ]);
+    if (!current()) return;
+    const variacoes = await carregarVariacoesCardapioAdmin(itens);
+    if (!current()) return;
+    cardapioCategorias = categorias;
+    cardapioItens = itens;
+    cardapioDisponibilidadePorItem = disponibilidade;
+    cardapioItens.forEach(item => { item.disponibilidadeOperacional = disponibilidade[item.id] || null; });
+    cardapioProdutos = produtos.filter(produto => produto && produto.controladoPorEstoque);
+    cardapioGruposModificadores = grupos;
+    cardapioUnidades = unidades;
+    cardapioVariacoes = variacoes;
 
     preencherSelectCategorias();
     preencherSelectProdutos();
@@ -65,6 +71,7 @@ async function recarregarDados() {
     renderModificadores();
     aplicarFiltrosItens();
   } catch (error) {
+    if (!current()) return;
     console.error('Erro ao carregar gestao de cardapio:', error);
     mostrarAlertaPagina(error.message || 'Nao foi possivel carregar a gestao de cardapio.', 'warning');
     const managed=!!document.querySelector('.app.stockos-shell-v2');
@@ -79,8 +86,8 @@ async function recarregarDados() {
   }
 }
 
-async function carregarVariacoesCardapioAdmin() {
-  const listas = await Promise.all(cardapioItens.map(function (item) {
+async function carregarVariacoesCardapioAdmin(itens = cardapioItens) {
+  const listas = await Promise.all(itens.map(function (item) {
     return fetch('/api/cardapio/itens/' + item.id + '/variacoes')
       .then(function (resp) { return resp.ok ? resp.json() : []; })
       .catch(function () { return []; });
@@ -1299,6 +1306,8 @@ function normalizarTexto(valor) {
 window.StockOSPages = window.StockOSPages || {};
 window.StockOSPages.cardapio = {
   mount: stockOSMount_cardapio,
+  deactivate() { ++menuLoadVersion; },
+  canDeactivate() { return !categoryMutationPending && !itemMutationPending; },
   activate() {
     Object.assign(window, {
     recarregarDados,

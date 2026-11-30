@@ -69,14 +69,17 @@ function renderSituacaoBackup(situacao) {
 let relogioDiferenca = 0;
 let relogioFuso = 'America/Sao_Paulo';
 let relogioNomeFuso = 'Horário de Brasília';
+let clockSyncTimer = null, clockVersion = 0;
 
 async function sincronizarRelogio() {
+  const version = ++clockVersion;
   try {
     const antes = Date.now();
     const resp = await fetch('/api/sistema/hora');
     if (!resp.ok) return;
     const hora = await resp.json();
     const depois = Date.now();
+    if (version !== clockVersion) return;
     relogioDiferenca = hora.agora - Math.round((antes + depois) / 2);
     relogioFuso = hora.fuso || relogioFuso;
     relogioNomeFuso = hora.nomeFuso || relogioNomeFuso;
@@ -100,16 +103,28 @@ function iniciarRelogioLoja() {
   if (window.__stockosRelogio) return;
   window.__stockosRelogio = setInterval(desenharRelogio, 1000);
   sincronizarRelogio().then(desenharRelogio);
-  setInterval(sincronizarRelogio, 10 * 60 * 1000);
+  clockSyncTimer = setInterval(sincronizarRelogio, 10 * 60 * 1000);
+}
+
+function pararRelogioLoja() {
+  ++clockVersion;
+  if (window.__stockosRelogio) clearInterval(window.__stockosRelogio);
+  if (clockSyncTimer) clearInterval(clockSyncTimer);
+  window.__stockosRelogio = null;
+  clockSyncTimer = null;
 }
 
 async function carregarSituacaoBackup() {
   if (!PODE_VER_RENTABILIDADE_DASH) return;
+  const version = dashboardLoadVersion;
   const relatorio = document.getElementById('btn-relatorio-dia');
   if (relatorio) relatorio.hidden = !!window.STOCKOS_PREVIEW && !!document.querySelector('.app.stockos-shell-v2');
   try {
     const resp = await fetch('/api/sistema/backup');
-    if (resp.ok) renderSituacaoBackup(await resp.json());
+    if (resp.ok) {
+      const data = await resp.json();
+      if (version === dashboardLoadVersion && paginaAtual() === 'dashboard') renderSituacaoBackup(data);
+    }
   } catch {
     // Sem servidor de backup (demonstração): o painel continua escondido.
   }
@@ -286,7 +301,7 @@ function iniciarDashboardSPA() {
 window.StockOSPages = window.StockOSPages || {};
 window.StockOSPages.dashboard = {
   mount: iniciarDashboardSPA,
-  deactivate() { ++dashboardLoadVersion; destroyReferenceSalesChart(); },
+  deactivate() { ++dashboardLoadVersion; pararRelogioLoja(); destroyReferenceSalesChart(); },
   activate() {
     Object.assign(window, {
       obterAlertasEstoque,

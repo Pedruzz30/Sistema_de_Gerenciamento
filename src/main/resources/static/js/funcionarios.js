@@ -385,6 +385,8 @@ function limparAlert(id) {
 window.StockOSPages = window.StockOSPages || {};
 window.StockOSPages.funcionarios = {
   mount: stockOSMount_funcionarios,
+  deactivate() { ++employeeListVersion; },
+  canDeactivate() { return !employeeCreatePending && !employeeClassPending; },
   activate() {
     Object.assign(window, {
     carregarFuncionarios,

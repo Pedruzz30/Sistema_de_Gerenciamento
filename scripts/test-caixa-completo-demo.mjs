@@ -128,6 +128,31 @@ try {
     assert.equal(navLinks.filter(x => x === href).length,1, 'Link de menu: '+href);
   }
   assert.ok(await pagina.locator('#nav-items details[data-nav-group]').evaluateAll(groups => groups.every(g => !!g.querySelector('a.nav-item'))));
+  // The two complete POS views must share the same document and sidebar.
+  await pagina.evaluate(() => { window.__spaSidebar = document.querySelector('.app > .sidebar'); window.__spaNavLink = document.querySelector('#nav-items a[href="/caixa-completo/comandas.html"]'); });
+  await pagina.locator('#nav-items a[href="/caixa-completo/comandas.html"]').click();
+  await pagina.waitForURL('**/caixa-completo/comandas.html');
+  await pagina.locator('.comanda-cartao[data-comanda="7"]').waitFor();
+  assert.ok(await pagina.evaluate(() => window.__spaSidebar === document.querySelector('.app > .sidebar')));
+  assert.equal(await pagina.evaluate(() => window.StockOSSPA.current()), 'comandas');
+  assert.equal(await pagina.evaluate(() => window.StockOSSPA.lastNavigation()?.route), 'comandas');
+  assert.equal(await pagina.locator('.main.page').getAttribute('aria-busy'), null);
+  assert.equal(await pagina.locator('link[rel="stylesheet"][href="/css/comandas-print.css"]').count(), 1);
+  assert.equal(await pagina.locator('link[rel="prefetch"][href="/css/comandas-print.css"]').count(), 0);
+  assert.ok(await pagina.evaluate(() => window.__spaNavLink === document.querySelector('#nav-items a[href="/caixa-completo/comandas.html"]')));
+  await pagina.fill('#comandas-busca', 'c007');
+  await pagina.locator('#nav-items a[href="/caixa-completo/caixas.html"]').click();
+  await pagina.waitForURL('**/caixa-completo/caixas.html');
+  await pagina.locator('#caixas-grid button:has-text("PDV")').first().waitFor();
+  assert.ok(await pagina.evaluate(() => window.__spaSidebar === document.querySelector('.app > .sidebar')));
+  await pagina.goBack({waitUntil:'commit'});
+  await pagina.waitForFunction(() => window.StockOSSPA?.current() === 'comandas');
+  assert.equal(await pagina.locator('#comandas-busca').inputValue(), 'c007');
+  assert.equal(await pagina.evaluate(() => window.StockOSSPA.lastNavigation()?.cached), true);
+  assert.equal(await pagina.locator('.comanda-cartao').count(), 1);
+  await pagina.goForward({waitUntil:'commit'});
+  await pagina.waitForFunction(() => window.StockOSSPA?.current() === 'caixas');
+  assert.ok(await pagina.evaluate(() => window.__spaSidebar === document.querySelector('.app > .sidebar')));
   // Dashboard is a full document navigation: its own mock must replace the cash simulator.
   await pagina.locator('#nav-items a[href="/dashboard.html"]').click();
   await pagina.waitForURL('**/dashboard.html', { waitUntil: 'domcontentloaded' });

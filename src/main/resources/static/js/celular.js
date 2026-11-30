@@ -93,7 +93,7 @@ function aviso(texto, tipo) {
 }
 
 function mostrarTela(nome) {
-  ['entrar', 'comandas', 'comanda'].forEach(tela => { $('tela-' + tela).hidden = tela !== nome; });
+  ['entrar', 'comandas', 'comanda', 'saindo'].forEach(tela => { $('tela-' + tela).hidden = tela !== nome; });
   $('quem-box').hidden = !atendente;
   window.scrollTo(0, 0);
 }
@@ -172,10 +172,21 @@ async function sair() {
   if (!tentativaPedido && pedido.length && !confirm('O pedido ainda não foi lançado. Sair mesmo assim?')) return;
   saindo = true;
   trocarSessao(null);
-  mostrarTela('entrar');
-  try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch (e) { /* sai mesmo assim */ }
-  finally { saindo = false; }
-  carregarOperadores();
+  // Hide operational data immediately, but do not show a new login as if
+  // the old server session had been revoked before receiving confirmation.
+  mostrarTela('saindo');
+  $('btn-repetir-saida').hidden = true;
+  aviso('Encerrando a sessão…', 'info');
+  try {
+    const resp = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    if (!resp.ok && resp.status !== 401) throw new Error('Logout não confirmado');
+    mostrarTela('entrar');
+    aviso('');
+    void carregarOperadores();
+  } catch (e) {
+    aviso('Não foi possível confirmar a saída no servidor. Confira a conexão e tente novamente.', 'erro');
+    $('btn-repetir-saida').hidden = false;
+  } finally { saindo = false; }
 }
 
 // ── Comandas ────────────────────────────────────────────────────────────
@@ -530,6 +541,7 @@ $('operadores').addEventListener('click', event => {
 });
 $('pin-form').addEventListener('submit', entrar);
 $('btn-sair').addEventListener('click', sair);
+$('btn-repetir-saida').addEventListener('click', sair);
 $('abrir-form').addEventListener('submit', event => { event.preventDefault(); abrirComanda(numeroDigitado($('numero-comanda').value)); });
 $('btn-ler-cartao').addEventListener('click', lerCartao);
 $('btn-fechar-camera').addEventListener('click', fecharCamera);

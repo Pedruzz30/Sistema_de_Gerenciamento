@@ -1,4 +1,4 @@
-/* StockOS — SPA shell: the nine management views.
+/* StockOS — SPA shell: management views, with isolated preview environments.
  * Keep the authenticated sidebar/header alive, reuse DOM per route,
  * and never evaluate scripts fetched from an HTML response.
  * Authentication, login and unknown routes retain traditional navigation.
@@ -13,17 +13,28 @@
     fornecedores: { href: '/fornecedores.html', script: '/js/fornecedores.js', css: '/css/fornecedores-refinement.css', bodyClass: 'fornecedores-page' },
     notas: { href: '/notas.html', script: '/js/notas.js', css: '/css/notas-refinement.css', bodyClass: 'notas-page' },
     caixas: { href: '/caixas.html', script: '/js/caixas.js', css: '/css/caixas-refinement.css', bodyClass: 'caixas-page' },
+    comandas: { href: '/comandas.html', script: '/js/comandas.js', css: '/css/comandas-refinement.css', bodyClass: 'comandas-page' },
     cotacoes: { href: '/cotacoes.html', script: '/js/cotacoes.js', css: '/css/cotacoes-refinement.css', bodyClass: 'cotacoes-page' },
     funcionarios: { href: '/funcionarios.html', script: '/js/funcionarios.js', css: '/css/funcionarios-refinement.css', bodyClass: 'funcionarios-page' },
     logs: { href: '/logs.html', script: '/js/logs.js', css: '/css/logs-refinement.css', bodyClass: 'logs-page' },
   };
 
+  // The complete POS preview uses a different in-browser database. Never
+  // mount its HTML or controllers inside the main demo (or vice versa).
+  const completePreview = location.pathname.startsWith('/caixa-completo/');
+  const routePrefix = completePreview ? '/caixa-completo' : '';
+  const allowedRoutes = Object.keys(ROUTES).filter(route =>
+    completePreview ? ['caixas', 'comandas'].includes(route) :
+      !(window.STOCKOS_PREVIEW && route === 'comandas'));
+
   function routeFromUrl(href) {
     let url;
     try { url = new URL(href, location.href); } catch { return null; }
     if (url.origin !== location.origin) return null;
-    const match = /^\/(dashboard|estoque|cardapio|fornecedores|notas|caixas|cotacoes|funcionarios|logs)(?:\.html)?\/?$/.exec(url.pathname);
-    return match ? match[1] : null;
+    if (completePreview && !url.pathname.startsWith(routePrefix + '/')) return null;
+    const path = url.pathname.slice(routePrefix.length);
+    const match = /^\/(dashboard|estoque|cardapio|fornecedores|notas|caixas|comandas|cotacoes|funcionarios|logs)(?:\.html)?\/?$/.exec(path);
+    return match && allowedRoutes.includes(match[1]) ? match[1] : null;
   }
 
   let active = routeFromUrl(location.href);
@@ -36,7 +47,125 @@
   const pages = new Map();
   const loading = new Map();
   const preparing = new Map();
+  const stylesLoading = new Map();
   let navigationId = 0;
+  let pendingNavigation = null;
+  let lastNavigation = null;
+  let intentTimer = null;
+  const hintedAssets = new Set();
+
+  function permitted(route) {
+    if (!allowedRoutes.includes(route)) return false;
+    if (typeof usuario !== 'undefined' && usuario.viaPin &&
+        route !== 'caixas' && route !== 'comandas') return false;
+    if (typeof PERMISSOES_POR_PAGINA !== 'undefined' &&
+        typeof temAlgumaPermissao === 'function') {
+      const required = PERMISSOES_POR_PAGINA[route];
+      if (required && !temAlgumaPermissao(required)) return false;
+    }
+    return true;
+  }
+
+  function clearPending() {
+    if (!pendingNavigation) return;
+    clearTimeout(pendingNavigation.timer);
+    pendingNavigation.progress?.remove();
+    pendingNavigation = null;
+    main.removeAttribute('aria-busy');
+  }
+
+  function cancelNavigation() {
+    ++navigationId;
+    clearPending();
+  }
+
+  // Immediate accessibility feedback; a delayed, layout-independent visual
+  // indicator avoids flashing on cache hits. No animation blocks rendering.
+  function beginPending(id) {
+    clearPending();
+    main.setAttribute('aria-busy', 'true');
+    const pending = {id, timer: null, progress: null};
+    pendingNavigation = pending;
+    pending.timer = setTimeout(() => {
+      if (pendingNavigation !== pending) return;
+      const progress = document.createElement('progress');
+      progress.setAttribute('aria-label', 'Carregando módulo');
+      progress.dataset.stockosSpaProgress = 'true';
+      progress.style.cssText = 'position:fixed;inset:0 0 auto;width:100%;height:3px;margin:0;z-index:1000;accent-color:var(--accent,#64748b);pointer-events:none';
+      document.body.appendChild(progress);
+      pending.progress = progress;
+    }, 120);
+  }
+
+  function canPrefetch() {
+    const connection = window.navigator?.connection;
+    return !document.hidden && !connection?.saveData &&
+      !['slow-2g', '2g', '3g'].includes(connection?.effectiveType) &&
+      window.navigator?.onLine !== false;
+  }
+
+  function removeHint(src) {
+    document.querySelectorAll('link[data-stockos-spa-prefetch]').forEach(link => {
+      if (new URL(link.href, location.href).pathname === src) link.remove();
+    });
+    hintedAssets.delete(src);
+  }
+
+  function hintAsset(src, kind) {
+    if (hintedAssets.has(src)) return;
+    const existing = Array.from(document.querySelectorAll('script[src], link[href]'))
+      .some(el => new URL(el.src || el.href, location.href).pathname === src);
+    if (existing) return;
+    const link = document.createElement('link');
+    link.rel = 'prefetch';
+    link.as = kind;
+    link.href = src;
+    link.dataset.stockosSpaPrefetch = 'true';
+    link.onerror = () => { hintedAssets.delete(src); link.remove(); };
+    hintedAssets.add(src);
+    document.head.appendChild(link);
+  }
+
+  // Only static files are prefetched; never execute an inactive controller
+  // or prefetch operational API data. HTML preparation is shared with clicks.
+  function prefetchRoute(route) {
+    if (!route || route === active || !permitted(route) || !canPrefetch() || pendingNavigation) return;
+    const spec = ROUTES[route];
+    if (window.StockOsDesignReview?.mode !== 'original') hintAsset(spec.css, 'style');
+    if (route === 'comandas') hintAsset('/css/comandas-print.css', 'style');
+    if (!window.StockOSPages?.[route]) hintAsset(spec.script, 'script');
+    if (route === 'caixas') {
+      if (!window.StockOSCodigoBarras) hintAsset('/js/codigo-barras.js', 'script');
+      if (!window.StockOSPDV) hintAsset('/js/pdv.js', 'script');
+    }
+    if (window.StockOsPreview?.mode === 'mock') {
+      const extra = {notas: '/js/preview-notes.js', cardapio: '/js/preview-cardapio.js', caixas: '/js/preview-pdv.js'}[route];
+      if (extra) hintAsset(extra, 'script');
+    }
+    void prepare(route).catch(() => {});
+  }
+
+  function queueIntent(event) {
+    const link = event.target?.closest?.('a[href]');
+    if (!link) return;
+    if (event.type === 'pointerover' && link.contains(event.relatedTarget)) return;
+    clearTimeout(intentTimer);
+    const route = routeFromUrl(link.href);
+    if (route && route !== active && permitted(route)) {
+      intentTimer = setTimeout(() => prefetchRoute(route), 100);
+    }
+  }
+
+  function warmOneRoute() {
+    // One idle candidate per document; no eager download of the whole app.
+    if (typeof window.requestIdleCallback !== 'function') return;
+    window.requestIdleCallback(() => {
+      if (!canPrefetch() || pendingNavigation) return;
+      const next = ['caixas', 'comandas', 'estoque', 'dashboard']
+        .find(route => route !== active && permitted(route) && !pages.has(route) && !preparing.has(route));
+      if (next) prefetchRoute(next);
+    });
+  }
 
   function locateVisibleParts() {
     return {
@@ -60,24 +189,34 @@
     return entry;
   }
 
-  function ensureStyles(route) {
-    const spec = ROUTES[route];
-    // In original-preview mode, the original page must remain CSS-only.
-    if (window.StockOsDesignReview && window.StockOsDesignReview.mode === 'original') {
-      return Promise.resolve();
-    }
+  function loadStyle(src, route) {
+    if (stylesLoading.has(src)) return stylesLoading.get(src);
     const existing = Array.from(document.querySelectorAll('link[rel="stylesheet"]'))
-      .some(link => new URL(link.href, location.href).pathname === spec.css);
-    if (existing) return Promise.resolve();
+      .some(link => new URL(link.href, location.href).pathname === src);
+    if (existing) { removeHint(src); return Promise.resolve(); }
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = spec.css;
+    link.href = src;
     link.dataset.stockosSpaStylesheet = route;
-    return new Promise((resolve, reject) => {
-      link.onload = resolve;
-      link.onerror = () => reject(new Error('CSS indisponível: ' + route));
+    const pending = new Promise((resolve, reject) => {
+      link.onload = () => { removeHint(src); resolve(); };
+      link.onerror = () => reject(new Error('CSS indisponível: ' + src));
       document.head.appendChild(link);
+    }).catch(error => {
+      stylesLoading.delete(src);
+      link.remove();
+      throw error;
     });
+    stylesLoading.set(src, pending);
+    return pending;
+  }
+
+  function ensureStyles(route) {
+    const spec = ROUTES[route];
+    const tasks = [];
+    if (route === 'comandas') tasks.push(loadStyle('/css/comandas-print.css', route));
+    if (window.StockOsDesignReview?.mode !== 'original') tasks.push(loadStyle(spec.css, route));
+    return Promise.all(tasks);
   }
 
   // Every route is a standalone HTML page as well as a SPA view.
@@ -88,7 +227,7 @@
     script.src = src;
     script.async = false;
     const promise = new Promise((resolve,reject) => {
-      script.onload = resolve;
+      script.onload = () => { removeHint(src); resolve(); };
       script.onerror = () => reject(new Error('Script indisponível: '+src));
       document.body.appendChild(script);
     }).catch(error => {
@@ -112,6 +251,9 @@
     if (!window.StockOSPages || !window.StockOSPages[route]) {
       await loadScript(ROUTES[route].script);
     }
+    if (route === 'caixas' && !window.StockOSCodigoBarras) {
+      await loadScript('/js/codigo-barras.js');
+    }
     if (route === 'caixas' && !window.StockOSPDV) {
       await loadScript('/js/pdv.js');
     }
@@ -128,10 +270,13 @@
     const pending = (async () => {
     if (pages.has(route)) return pages.get(route);
     const spec = ROUTES[route];
-    const response = await fetch(spec.href, {
+    const response = await fetch(routePrefix + spec.href, {
       headers: { Accept: 'text/html' },
       credentials: 'same-origin'
     });
+    if (response.url && routeFromUrl(response.url) !== route) {
+      throw new Error('Redirecionamento para outro ambiente ou sessão');
+    }
     if (!response.ok) throw new Error('Página indisponível (' + response.status + ')');
     if (!(response.headers.get('content-type') || '').includes('text/html')) {
       throw new Error('Resposta não é HTML: ' + route);
@@ -181,6 +326,7 @@
 
     clearOpenOverlays();
     // Dispose route-local visualizations before caching/detaching their DOM.
+    if (active === 'caixas') window.StockOSPDV?.deactivate?.();
     const previousLifecycle=window.StockOSPages && window.StockOSPages[active];
     if(typeof previousLifecycle?.deactivate==='function')previousLifecycle.deactivate();
 
@@ -191,14 +337,15 @@
     for (const modal of previous.modals) modal.remove();
     for (const modal of entry.modals) document.body.appendChild(modal);
 
-    document.body.classList.remove('dashboard-page', 'estoque-page', 'cardapio-page', 'fornecedores-page', 'notas-page', 'caixas-page', 'cotacoes-page', 'funcionarios-page', 'logs-page');
+    document.body.classList.remove('dashboard-page', 'estoque-page', 'cardapio-page', 'fornecedores-page', 'notas-page', 'caixas-page', 'comandas-page', 'cotacoes-page', 'funcionarios-page', 'logs-page');
     document.body.classList.add(ROUTES[route].bodyClass);
     document.title = entry.title;
     active = route;
 
     // Navigation and user session belong to shared.js and remain mounted.
-    if (typeof renderSidebar === 'function') renderSidebar();
-    if (typeof renderUserCard === 'function') renderUserCard();
+    if (typeof updateSidebarActivePage === 'function') updateSidebarActivePage();
+    else if (typeof renderSidebar === 'function') renderSidebar();
+    // Session/user card is persistent; no need to rewrite it on each route.
     if (typeof aplicarIconesEstaticos === 'function') {
       aplicarIconesEstaticos(main);
     }
@@ -207,6 +354,11 @@
         el.setAttribute('role', 'dialog');
         el.setAttribute('aria-modal', 'true');
       });
+    }
+
+    // Short, non-blocking transition, with no displacement or forced reflow.
+    if (entry.content.animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      entry.content.animate([{opacity: 0.97}, {opacity: 1}], {duration: 120, easing: 'ease-out'});
     }
 
     const lifecycle = window.StockOSPages && window.StockOSPages[route];
@@ -230,40 +382,61 @@
     window.location.assign(href);
   }
 
+  function mayLeave() {
+    if (window.StockOSPages?.[active]?.canDeactivate?.() === false ||
+        (active === 'caixas' && document.getElementById('modal-pdv')?.classList.contains('open'))) {
+      if (typeof showToast === 'function') showToast('Conclua a operação ou feche o PDV antes de trocar de tela.', 'info');
+      return false;
+    }
+    return true;
+  }
+
   // Coordena a navegação SPA e o histórico do navegador; rotas não suportadas usam navegação tradicional.
   async function navigate(href, mode = 'push') {
     const target = routeFromUrl(href);
-    if (!target) return fallback(href);
+    if (!target) { cancelNavigation(); return fallback(href); }
     if (target === active) {
-      ++navigationId; // invalidate a stale in-flight navigation (Back/Forward race)
+      cancelNavigation(); // invalidate a stale in-flight navigation (Back/Forward race)
       return;
     }
 
+    if (!mayLeave()) {
+      cancelNavigation();
+      // A blocked Back/Forward must keep the URL consistent with the visible DOM.
+      if (mode === 'pop') history.pushState({ stockosSpa: true }, '', routePrefix + ROUTES[active].href);
+      return;
+    }
     // Enforce the same page permissions on client transitions; Spring remains
     // authoritative on every API call and on full HTML navigation.
-    if (typeof PERMISSOES_POR_PAGINA !== 'undefined' &&
-        typeof temAlgumaPermissao === 'function') {
-      const required = PERMISSOES_POR_PAGINA[target];
-      if (required && !temAlgumaPermissao(required)) return fallback(href);
-    }
+    if (!permitted(target)) { cancelNavigation(); return fallback(href); }
 
     const id = ++navigationId;
+    const start = performance.now();
+    const cached = pages.has(target);
+    beginPending(id);
     // Do not close in-progress forms until the destination is ready.
     try {
       const [next] = await Promise.all([
         prepare(target), ensureStyles(target), ensureScript(target)
       ]);
       if (id !== navigationId) return;
+      if (!mayLeave()) {
+        if (mode === 'pop') history.pushState({ stockosSpa: true }, '', routePrefix + ROUTES[active].href);
+        return;
+      }
       rememberCurrent();
       // Lifecycle initialization checks paginaAtual() (location.pathname).
       // Update the URL *before* mounting the new page.
       if (mode === 'push') history.pushState({ stockosSpa: true }, '', href);
       render(target, next);
       window.scrollTo(0, mode === 'pop' ? next.scrollY || 0 : 0);
+      lastNavigation = { route: target, cached, shellMs: Math.round(performance.now() - start) };
     } catch (error) {
       if (id !== navigationId) return;
       console.warn('StockOS: SPA indisponível, usando navegação tradicional', error);
       fallback(href);
+    } finally {
+      if (pendingNavigation?.id === id) clearPending();
     }
   }
 
@@ -280,11 +453,14 @@
           (link.target && link.target !== '_self')) return;
       const route = routeFromUrl(link.href);
       if (!route) {
-        ++navigationId; // Cancel any pending SPA transition before native navigation.
+        cancelNavigation(); // Cancel any pending SPA transition before native navigation.
         return;
       }
       if (route === active) {
-        ++navigationId;
+        cancelNavigation();
+        // Same-page links with a different query may carry an operational
+        // context (e.g. low-stock filter or POS handoff); keep native semantics.
+        if (link.href === location.href) event.preventDefault();
         return;
       }
       event.preventDefault();
@@ -297,20 +473,25 @@
       void navigate(location.href, 'pop');
     });
 
-    // The next page starts downloading when the user signals intent.
-    document.addEventListener('pointerover', event => {
-      const link = event.target && event.target.closest && event.target.closest('a[href]');
-      if (!link) return;
-      const route = routeFromUrl(link.href);
-      if (route && route !== active) {
-        // Avoid pre-running page modules; fetch just the static HTML.
-        void prepare(route).catch(() => {});
-      }
+    // Respect mouse, keyboard and touch without speculative downloads for
+    // every link crossed by a pointer.
+    document.addEventListener('pointerover', queueIntent, { passive: true });
+    document.addEventListener('focusin', queueIntent);
+    document.addEventListener('pointerout', event => {
+      const link = event.target?.closest?.('a[href]');
+      if (link && !link.contains(event.relatedTarget)) clearTimeout(intentTimer);
     }, { passive: true });
+    document.addEventListener('focusout', event => {
+      if (event.target?.closest?.('a[href]')) clearTimeout(intentTimer);
+    });
+    // Wait for initial page resources before warming a single permitted view.
+    if (document.readyState === 'complete') warmOneRoute();
+    else window.addEventListener('load', warmOneRoute, {once: true});
 
     window.StockOSSPA = {
-      routes: Object.keys(ROUTES),
+      routes: allowedRoutes.slice(),
       current: () => active,
+      lastNavigation: () => lastNavigation ? {...lastNavigation} : null,
       navigate
     };
   }
