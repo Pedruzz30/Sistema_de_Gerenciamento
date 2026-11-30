@@ -21,7 +21,7 @@
   };
   const nomeDe = ru => `${USUARIOS[ru].nome} ${USUARIOS[ru].sobrenome}`;
   window.STOCKOS_PREVIEW = true;
-  window.StockosPreviewUser = Object.assign({ viaPin: false }, USUARIOS[1]);
+  if (!window.StockosPreviewUser) window.StockosPreviewUser = Object.assign({ viaPin: false }, USUARIOS[1]);
 
   // ── Dados de exemplo ────────────────────────────────────────────────────
   const hoje = () => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); };
@@ -527,7 +527,7 @@
   const fetchOriginal = window.fetch.bind(window);
   const responder = (status, valor) => new Response(valor == null ? null : JSON.stringify(valor),
     { status, headers: valor == null ? {} : { 'Content-Type': 'application/json' } });
-  window.fetch = async function (entrada, opcoes) {
+  const fetchCompleto = async function (entrada, opcoes) {
     const bruto = entrada instanceof Request ? entrada.url : String(entrada);
     const url = new URL(bruto, location.href);
     if (url.origin !== location.origin || !url.pathname.startsWith('/api/')) return fetchOriginal(entrada, opcoes);
@@ -549,6 +549,11 @@
     }
   };
 
+  // In the shared preview shell, keep the complete API separate instead of
+  // replacing window.fetch. Standalone legacy harnesses retain their behavior.
+  window.StockOSCompletePreview = { fetch: fetchCompleto };
+  if (!window.StockOSUnifiedPreview) window.fetch = fetchCompleto;
+
   // ── Faixa da demonstração e navegação entre ambientes ───────────────
   function recomecar() {
     recomecando = true;
@@ -559,7 +564,7 @@
 
   function ajustarMenu() {
     const nav = document.getElementById('nav-items');
-    if (!nav) return;
+    if (!nav || (window.StockOSUnifiedPreview && window.StockOSUnifiedPreview.cashMode !== 'complete')) return;
     // Preserve the shared permission-aware menu. Only the two pages served by
     // this isolated simulator stay under BASE; other modules use their own demo.
     nav.querySelectorAll('a.nav-item').forEach(link => {
@@ -571,21 +576,29 @@
   }
 
   function faixa() {
+    if (!location.pathname.startsWith(BASE)) { document.getElementById('caixa-completo-faixa')?.remove(); return; }
     if (document.getElementById('caixa-completo-faixa')) return;
     const div = document.createElement('div');
     div.id = 'caixa-completo-faixa';
     div.setAttribute('role', 'note');
-    div.style.cssText = 'position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:8px 16px;background:#1e3a5f;color:#fff;font:13px/1.4 system-ui,sans-serif';
+    div.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin:12px 20px;padding:8px 12px;border:1px solid var(--rule);border-radius:8px;background:var(--paper-raised);color:var(--ink-3);font:13px/1.4 system-ui,sans-serif';
     div.innerHTML = '<span><strong>Demonstração do caixa completo</strong> · as telas são as do sistema; os dados são fictícios e separados da demonstração principal. '
       + 'Bipe ou digite <code style="background:#ffffff22;padding:1px 4px;border-radius:4px">7891000100103</code> (Skol). PIN da Ana e senha do gerente: <strong>1234</strong>.</span>'
       + '<span><button type="button" id="caixa-completo-recomecar" style="min-height:32px;padding:4px 10px;border-radius:6px;border:1px solid #ffffff66;background:transparent;color:#fff;cursor:pointer">Recomeçar</button></span>';
-    document.body.prepend(div);
+    document.body.appendChild(div);
     document.getElementById('caixa-completo-recomecar').addEventListener('click', recomecar);
   }
+
+  window.StockOSCompletePreview.sync = () => {
+    faixa();
+    ajustarMenu();
+    window.StockOSSyncMainPreviewBanner?.();
+  };
 
   // Os scripts do caixa só ligam os botões quando o endereço é /caixas.html ou /comandas.html;
   // aqui a página fica em /caixa-completo/, então liga à mão (antes de o sistema montar a tela).
   document.addEventListener('DOMContentLoaded', () => {
+    if (!location.pathname.startsWith(BASE)) return;
     const pagina = location.pathname.split('/').pop();
     if (/^caixas(\.html)?$/.test(pagina)) {
       if (window.StockOSPages && window.StockOSPages.caixas) window.StockOSPages.caixas.activate();
@@ -595,8 +608,7 @@
   }, true);
 
   document.addEventListener('DOMContentLoaded', () => {
-    faixa();
-    ajustarMenu();
+    window.StockOSCompletePreview.sync();
     const nav = document.getElementById('nav-items');
     // O menu é desenhado de novo pelo sistema às vezes: ajusta outra vez, sem reagir às próprias mudanças.
     if (nav && window.MutationObserver) {

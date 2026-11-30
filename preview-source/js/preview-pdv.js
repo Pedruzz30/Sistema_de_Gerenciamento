@@ -1,6 +1,7 @@
 /* Browser-only PDV walkthrough. Does not execute real sales or payments. */
 (() => {
   'use strict';
+  const fetch = (input,init) => window.StockOSPreviewAPI ? window.StockOSPreviewAPI.fetch('main',input,init) : window.fetch(input,init);
   const create=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;};
   const PREVIEW_PDV_CSS = `
     .stockos-preview-pdv__dialog {display:flex;flex-direction:column;min-height:0;}
@@ -147,7 +148,7 @@
       const boxes=await boxesResponse.json();
       if(!boxes.some(c=>c.numeroCaixa===numero&&c.status==='ABERTO'))throw Error('Abra o caixa antes de simular uma venda.');
       products=previewTerminalProducts(await productsResponse.json());
-      if(!/\/caixas(?:\.html)?\/?$/.test(location.pathname))return;
+      if(!/^\/caixas(?:\.html)?\/?$/.test(location.pathname))return;
     }catch(e){alert(e.message);return;}finally{terminalOpening=false;}
     const previousFocus=document.activeElement;
     const overlay=create('div','stockos-terminal');overlay.id='stockos-preview-pdv';

@@ -69,6 +69,7 @@ const previewScriptsFor = page => [
   'preview-scale',
   'preview-beverages',
   'preview-mock',
+  'preview-caixa-completo',
   ...(page==='notas.html' ? ['preview-notes'] : []),
   ...(page==='caixas.html' ? ['preview-pdv'] : []),
   ...(page==='cardapio.html' ? ['preview-cardapio'] : []),
@@ -83,7 +84,7 @@ for (const page of pages) {
   html=html.replace(/<link\s+rel="stylesheet"\s+href="\/css\/[a-z-]+-refinement\.css"\s*\/?>/g,'');
   const scripts = previewScriptsFor(page)
     .map(name=>'<script src="/js/'+name+'.js"></script>').join('\n');
-  html=html.replace('</head>', '<script>window.STOCKOS_PREVIEW = true;</script>\n'+scripts+'\n</head>');
+  html=html.replace('</head>', '<script>window.STOCKOS_PREVIEW = true; window.StockOSUnifiedPreview = {cashMode:"main"};</script>\n'+scripts+'\n</head>');
   if(page==='login.html'){
     const marker='<!-- STOCKOS_PREVIEW_ENTRY -->';
     if(!html.includes(marker))throw Error('Login: ponto de inserção da demonstração ausente.');
@@ -105,7 +106,7 @@ for (const pagina of ['caixas.html','comandas.html']) {
     throw new Error('Caixa completo: a página '+pagina+' mudou; revisar a montagem.');
   }
   html = html
-    .replace('<head>','<head>\n<script src="/js/preview-caixa-completo.js"></script>')
+    .replace('<head>','<head>\n<script>window.STOCKOS_PREVIEW = true; window.StockOSUnifiedPreview = {cashMode:"complete"};</script>\n<script src="/js/preview-scale.js"></script>\n<script src="/js/preview-beverages.js"></script>\n<script src="/js/preview-mock.js"></script>\n<script src="/js/preview-caixa-completo.js"></script>')
     .replace('href="tokens.css"','href="/tokens.css"')
     .replace('href="app.css"','href="/app.css"')
     .replace(/<link\s+rel="stylesheet"\s+href="\/css\/[a-z-]+-refinement\.css"\s*\/?>/g,'')
@@ -126,6 +127,17 @@ for (const pagina of ['dashboard.html','caixas.html']) {
   const html = await readFile(caminho,'utf8');
   if (!html.includes('<div class="main-body content">')) throw new Error('Missing main content section on '+pagina);
   await writeFile(caminho, html.replace('<div class="main-body content">','<div class="main-body content">'+atalhoCaixaCompleto));
+}
+
+// Inject a lexical fetch only in the public demo, never in Spring assets.
+for (const module of ['dashboard','estoque','cardapio','fornecedores','notas','cotacoes','funcionarios','logs','comandas','caixas','pdv']) {
+  const path = join(out,'js',module+'.js');
+  const source = await readFile(path,'utf8');
+  const scope = module === 'comandas' ? '"complete"' : ['caixas','pdv'].includes(module)
+    ? '(window.StockOSUnifiedPreview?.cashMode || "main")' : '"main"';
+  const marker = /(['"])use strict\1;/;
+  if (!marker.test(source)) throw Error('Missing scoped controller marker: '+module);
+  await writeFile(path, source.replace(marker, match => match+'\n/* preview-scope */ const fetch = (input, init) => window.StockOSPreviewAPI.fetch('+scope+', input, init);'));
 }
 
 await writeFile(join(out,'_redirects'), [

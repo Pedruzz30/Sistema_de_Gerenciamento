@@ -19,22 +19,35 @@
     logs: { href: '/logs.html', script: '/js/logs.js', css: '/css/logs-refinement.css', bodyClass: 'logs-page' },
   };
 
-  // The complete POS preview uses a different in-browser database. Never
-  // mount its HTML or controllers inside the main demo (or vice versa).
-  const completePreview = location.pathname.startsWith('/caixa-completo/');
-  const routePrefix = completePreview ? '/caixa-completo' : '';
+  // Preview keeps its two databases but shares a document across management
+  // routes. The cash variant is fixed for the lifetime of a document; explicit
+  // links to the other cash variant still use a native navigation.
+  const unifiedPreview = window.StockOSUnifiedPreview;
+  const completePreview = unifiedPreview ? unifiedPreview.cashMode === 'complete' : location.pathname.startsWith('/caixa-completo/');
   const allowedRoutes = Object.keys(ROUTES).filter(route =>
-    completePreview ? ['caixas', 'comandas'].includes(route) :
-      !(window.STOCKOS_PREVIEW && route === 'comandas'));
+    unifiedPreview || (completePreview ? ['caixas', 'comandas'].includes(route) :
+      !(window.STOCKOS_PREVIEW && route === 'comandas')));
+
+  function routeHref(route) {
+    const prefix = unifiedPreview ? (route === 'comandas' || (route === 'caixas' && completePreview) ? '/caixa-completo' : '') : (completePreview ? '/caixa-completo' : '');
+    return prefix + ROUTES[route].href;
+  }
 
   function routeFromUrl(href) {
     let url;
     try { url = new URL(href, location.href); } catch { return null; }
     if (url.origin !== location.origin) return null;
-    if (completePreview && !url.pathname.startsWith(routePrefix + '/')) return null;
-    const path = url.pathname.slice(routePrefix.length);
+    const full = url.pathname.startsWith('/caixa-completo/');
+    if (!unifiedPreview && completePreview && !full) return null;
+    const path = full ? url.pathname.slice('/caixa-completo'.length) : url.pathname;
     const match = /^\/(dashboard|estoque|cardapio|fornecedores|notas|caixas|comandas|cotacoes|funcionarios|logs)(?:\.html)?\/?$/.exec(path);
-    return match && allowedRoutes.includes(match[1]) ? match[1] : null;
+    if (!match || !allowedRoutes.includes(match[1])) return null;
+    const route = match[1];
+    if (unifiedPreview) {
+      if (full && !['caixas','comandas'].includes(route)) return null;
+      if (route === 'caixas' && full !== completePreview) return null;
+    } else if (full !== completePreview) return null;
+    return route;
   }
 
   let active = routeFromUrl(location.href);
@@ -140,7 +153,7 @@
     }
     if (window.StockOsPreview?.mode === 'mock') {
       const extra = {notas: '/js/preview-notes.js', cardapio: '/js/preview-cardapio.js', caixas: '/js/preview-pdv.js'}[route];
-      if (extra) hintAsset(extra, 'script');
+      if (extra && !(route === 'caixas' && completePreview)) hintAsset(extra, 'script');
     }
     void prepare(route).catch(() => {});
   }
@@ -161,7 +174,7 @@
     if (typeof window.requestIdleCallback !== 'function') return;
     window.requestIdleCallback(() => {
       if (!canPrefetch() || pendingNavigation) return;
-      const next = ['caixas', 'comandas', 'estoque', 'dashboard']
+      const next = (unifiedPreview ? ['comandas','caixas','estoque','dashboard'] : ['caixas','comandas','estoque','dashboard'])
         .find(route => route !== active && permitted(route) && !pages.has(route) && !preparing.has(route));
       if (next) prefetchRoute(next);
     });
@@ -198,6 +211,7 @@
     link.rel = 'stylesheet';
     link.href = src;
     link.dataset.stockosSpaStylesheet = route;
+    if (unifiedPreview && /-refinement\.css$/.test(src)) link.setAttribute('data-stockos-'+route+'-refinement','true');
     const pending = new Promise((resolve, reject) => {
       link.onload = () => { removeHint(src); resolve(); };
       link.onerror = () => reject(new Error('CSS indisponível: ' + src));
@@ -246,7 +260,7 @@
         cardapio: '/js/preview-cardapio.js',
         caixas: '/js/preview-pdv.js'
       };
-      if (demo[route]) await loadScript(demo[route]);
+      if (demo[route] && !(route === 'caixas' && completePreview)) await loadScript(demo[route]);
     }
     if (!window.StockOSPages || !window.StockOSPages[route]) {
       await loadScript(ROUTES[route].script);
@@ -270,7 +284,7 @@
     const pending = (async () => {
     if (pages.has(route)) return pages.get(route);
     const spec = ROUTES[route];
-    const response = await fetch(routePrefix + spec.href, {
+    const response = await fetch(routeHref(route), {
       headers: { Accept: 'text/html' },
       credentials: 'same-origin'
     });
@@ -341,6 +355,7 @@
     document.body.classList.add(ROUTES[route].bodyClass);
     document.title = entry.title;
     active = route;
+    if (unifiedPreview) window.StockOSCompletePreview?.sync?.();
 
     // Navigation and user session belong to shared.js and remain mounted.
     if (typeof updateSidebarActivePage === 'function') updateSidebarActivePage();
@@ -367,7 +382,7 @@
     if (route === 'caixas' && window.StockOSPDV) window.StockOSPDV.activate();
     // Preview-only behaviour: notes disclaimer and fake checkout are mounted
     // after the new document's content becomes visible.
-    if (window.StockOSPreviewHooks && typeof window.StockOSPreviewHooks[route] === 'function') {
+    if (!(route === 'caixas' && completePreview) && window.StockOSPreviewHooks && typeof window.StockOSPreviewHooks[route] === 'function') {
       window.StockOSPreviewHooks[route]();
     }
     if (lifecycle && typeof lifecycle.mount === 'function') {
@@ -394,6 +409,10 @@
   // Coordena a navegação SPA e o histórico do navegador; rotas não suportadas usam navegação tradicional.
   async function navigate(href, mode = 'push') {
     const target = routeFromUrl(href);
+    if (target && unifiedPreview) {
+      const url = new URL(href, location.href);
+      href = routeHref(target) + url.search + url.hash;
+    }
     if (!target) { cancelNavigation(); return fallback(href); }
     if (target === active) {
       cancelNavigation(); // invalidate a stale in-flight navigation (Back/Forward race)
@@ -403,7 +422,7 @@
     if (!mayLeave()) {
       cancelNavigation();
       // A blocked Back/Forward must keep the URL consistent with the visible DOM.
-      if (mode === 'pop') history.pushState({ stockosSpa: true }, '', routePrefix + ROUTES[active].href);
+      if (mode === 'pop') history.pushState({ stockosSpa: true }, '', routeHref(active));
       return;
     }
     // Enforce the same page permissions on client transitions; Spring remains
@@ -421,7 +440,7 @@
       ]);
       if (id !== navigationId) return;
       if (!mayLeave()) {
-        if (mode === 'pop') history.pushState({ stockosSpa: true }, '', routePrefix + ROUTES[active].href);
+        if (mode === 'pop') history.pushState({ stockosSpa: true }, '', routeHref(active));
         return;
       }
       rememberCurrent();

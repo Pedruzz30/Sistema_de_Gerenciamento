@@ -129,7 +129,7 @@ ctx.window.StockOSPDV.activate();
 assert.equal(typeof ctx.window.finalizarVendaPDV,'function');
 
 // Router scope is deliberately different in the isolated complete POS demo.
-function routerScope(path, preview = false) {
+function routerScope(path, preview = false, unified = null) {
   const header = {querySelector: () => ({})};
   const main = {querySelector: selector => selector === '.topbar.header' ? header : {}};
   const document = {
@@ -138,7 +138,7 @@ function routerScope(path, preview = false) {
     body: {children: []}, addEventListener() {}
   };
   const location = new URL('https://example.com' + path);
-  const window = {STOCKOS_PREVIEW: preview, addEventListener() {}, scrollY: 0};
+  const window = {STOCKOS_PREVIEW: preview, StockOSUnifiedPreview: unified, addEventListener() {}, scrollY: 0};
   vm.runInNewContext(script, {document, location, window, URL, console, Map, Promise});
   return window.StockOSSPA;
 }
@@ -147,6 +147,8 @@ assert.equal(routerScope('/comandas.html').current(), 'comandas');
 assert.equal(routerScope('/dashboard.html', true).routes.includes('comandas'), false);
 assert.deepEqual(Array.from(routerScope('/caixa-completo/caixas.html', true).routes), ['caixas', 'comandas']);
 assert.equal(routerScope('/caixa-completo/comandas.html', true).current(), 'comandas');
+assert.equal(routerScope('/dashboard.html', true, {cashMode:'main'}).routes.length, 10);
+assert.equal(routerScope('/caixa-completo/comandas.html', true, {cashMode:'complete'}).routes.length, 10);
 assert.match(script, /comandas-print\.css/);
 assert.match(script, /StockOSCodigoBarras/);
 assert.match(script, /connection\?\.saveData/);

@@ -2,7 +2,8 @@
 (() => {
 'use strict';
 const key='stockos-preview-cardapio-v2';
-const baseFetch=window.fetch.bind(window);
+const originalFetch=window.fetch.bind(window);
+const baseFetch=(input,init)=>originalFetch(input,{...(init||{}),__stockosPreviewScope:'main'});
 const now=()=>new Date().toISOString();
 const initial=()=>({
  categories:[{id:1,codigo:'PRATOS',nomeExibicao:'Pratos',ordemExibicao:1,ativo:true},{id:2,codigo:'BEBIDAS',nomeExibicao:'Bebidas',ordemExibicao:2,ativo:true}],
@@ -31,6 +32,7 @@ const variation=v=>({...v,itemCodigo:data.items.find(i=>i.id===v.itemCardapioId)
 const patch=(list,id,payload)=>{const x=list.find(i=>i.id===id);if(!x)return null;Object.assign(x,payload);x.version=(x.version||0)+1;save();return x;};
 const gr=group=>({...group,quantidadeMinima:group.quantidadeMinima||0,quantidadeMaxima:group.quantidadeMaxima||0});
 window.fetch=async (input,init={})=>{
+ if ((init.__stockosPreviewScope || window.StockOSPreviewAPI?.scope()) === 'complete') return window.StockOSCompletePreview.fetch(input,init);
  const u=new URL(input instanceof Request?input.url:String(input),location.href);
  if(u.origin!==location.origin||!u.pathname.startsWith('/api/cardapio/'))return baseFetch(input,init);
  const p=u.pathname,method=String(init.method||(input instanceof Request?input.method:'GET')).toUpperCase(),b=bodyOf(init);
