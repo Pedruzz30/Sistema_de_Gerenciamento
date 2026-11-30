@@ -48,5 +48,7 @@ class PortaCelularNovoTest {
         assertFalse(PortaCelularFilter.permitidoNoCelular("/api/comandas/12/../../produtos", "GET"));
         assertFalse(PortaCelularFilter.permitidoNoCelular("/celular.html;jsessionid=1", "GET"));
         assertFalse(PortaCelularFilter.permitidoNoCelular("/api/comandas/12345", "GET"));
+        assertFalse(PortaCelularFilter.permitidoNoCelular("/api/comandas/historico", "GET"));
+        assertFalse(SessaoFilter.permitidoPorPin("/api/comandas/historico", "GET"));
     }
 }

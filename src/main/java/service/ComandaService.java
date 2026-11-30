@@ -194,6 +194,28 @@ public class ComandaService {
         }).toList();
     }
 
+    public record PaginaHistorico(java.time.LocalDate inicio, java.time.LocalDate fim, int pagina,
+                                   boolean temProxima, List<ComandaRepository.Historico> registros) {}
+
+    /** Histórico local da loja. Não confundir valor registrado da venda com faturamento líquido. */
+    @Transactional(readOnly = true)
+    public PaginaHistorico historico(java.time.LocalDate inicio, java.time.LocalDate fim,
+                                     Integer numero, Comanda.Status status, int pagina) {
+        java.time.LocalDate hoje = java.time.LocalDate.now(clock);
+        java.time.LocalDate ate = fim == null ? hoje : fim;
+        java.time.LocalDate de = inicio == null ? ate.minusDays(6) : inicio;
+        if (de.isAfter(ate) || java.time.temporal.ChronoUnit.DAYS.between(de, ate) > 30
+                || ate.isAfter(hoje) || pagina < 0 || pagina > 399 || status == Comanda.Status.ABERTA) {
+            throw new IllegalArgumentException("Informe um periodo de ate 31 dias, sem datas futuras, e pagina valida.");
+        }
+        if (numero != null) Comanda.validarNumero(numero);
+        int tamanho = 25;
+        // Slice consulta uma linha extra, sem COUNT e sem próxima página vazia.
+        var registros = comandaRepository.listarHistorico(ProdutoEstoqueService.FILIAL_PADRAO_ID,
+                de.atStartOfDay(), ate.plusDays(1).atStartOfDay(), numero, status, pagina, tamanho);
+        return new PaginaHistorico(de, ate, pagina, registros.temProxima() && pagina < 399, registros.registros());
+    }
+
     private Resumo resumir(Comanda comanda) {
         List<VendaItem> itens = itemRepository.listarAtivosPorVenda(comanda.getVendaId());
         BigDecimal quantidade = itens.stream()

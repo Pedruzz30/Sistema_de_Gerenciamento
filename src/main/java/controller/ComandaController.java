@@ -50,6 +50,19 @@ public class ComandaController {
         return ResponseEntity.ok(comandaService.listarAbertas());
     }
 
+    @GetMapping("/historico")
+    public ResponseEntity<ComandaService.PaginaHistorico> historico(
+            @org.springframework.web.bind.annotation.RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate inicio,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate fim,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) Integer numero,
+            @org.springframework.web.bind.annotation.RequestParam(required = false) Comanda.Status status,
+            @org.springframework.web.bind.annotation.RequestParam(defaultValue = "0") int pagina,
+            @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {
+        Usuario usuario = operador(ruHeader);
+        ControllerUtils.requirePermission(usuario, Permissao.VER_FINANCAS, "Historico de comandas exige permissao financeira.");
+        return ResponseEntity.ok(comandaService.historico(inicio, fim, numero, status, pagina));
+    }
+
     @GetMapping("/{numero}")
     public ResponseEntity<ComandaService.Detalhe> detalhe(@PathVariable int numero,
                                                          @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {

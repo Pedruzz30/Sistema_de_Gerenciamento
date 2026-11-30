@@ -137,6 +137,21 @@
         </aside>
       </div>
 
+      <section class="table-card comandas-history" id="comandas-historico" hidden aria-labelledby="comandas-historico-titulo">
+        <div class="table-header"><div><span class="comandas-kicker">RASTREABILIDADE</span><h2 class="table-title" id="comandas-historico-titulo">Histórico de atendimentos</h2><p class="inline-note">Comandas encerradas ou canceladas. Cada atendimento mantém a própria venda, mesmo quando o cartão é reutilizado.</p></div></div>
+        <form id="comandas-historico-form" class="comandas-history-filters">
+          <div><label for="comandas-hist-inicio">De</label><input class="input" type="date" id="comandas-hist-inicio"></div>
+          <div><label for="comandas-hist-fim">Até</label><input class="input" type="date" id="comandas-hist-fim"></div>
+          <div><label for="comandas-hist-numero">Cartão</label><input class="input" type="number" min="1" max="9999" id="comandas-hist-numero" placeholder="Todos" inputmode="numeric"></div>
+          <div><label for="comandas-hist-status">Situação</label><select class="input" id="comandas-hist-status"><option value="">Todas</option><option value="FECHADA">Encerrada</option><option value="CANCELADA">Cancelada</option></select></div>
+          <button class="btn btn-secondary" type="submit">Consultar histórico</button>
+        </form>
+        <p class="inline-note" id="comandas-hist-info" role="status" aria-live="polite">Consulte até 31 dias de cada vez. Período padrão: últimos 7 dias.</p>
+        <div id="comandas-hist-resultados" class="comandas-history-results"></div>
+        <div class="comandas-pagination" id="comandas-hist-paginacao" hidden><button type="button" class="btn btn-secondary btn-sm" id="comandas-hist-anterior">Anterior</button><span id="comandas-hist-pagina"></span><button type="button" class="btn btn-secondary btn-sm" id="comandas-hist-proxima">Próxima</button></div>
+        <p class="inline-note">O total registrado não representa necessariamente o valor líquido recebido após estornos. Para apurar faturamento, consulte os relatórios financeiros.</p>
+      </section>
+
       <details class="table-card comandas-ajuda">
         <summary>Como as comandas funcionam</summary>
         <ol>

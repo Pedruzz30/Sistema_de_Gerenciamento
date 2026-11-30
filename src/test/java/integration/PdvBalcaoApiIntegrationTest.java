@@ -27,6 +27,7 @@ import java.util.HashSet;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -854,6 +855,28 @@ class PdvBalcaoApiIntegrationTest {
         long novaVenda = json(assertOk(post("/api/comandas/" + numero + "/abrir", Map.of(), caixa))).path("vendaId").asLong();
         assertTrue(novaVenda != vendaId, "O mesmo cartão abre uma comanda nova");
         assertEquals(204, delete("/api/comandas/" + numero, caixa).getStatusCode().value(), "Comanda vazia se exclui");
+        String historico = "/api/comandas/historico?numero=" + numero;
+        assertEquals(HttpStatus.FORBIDDEN, get(historico, caixa).getStatusCode());
+        JsonNode pagina = json(assertOk(get(historico, gerente)));
+        assertEquals(0, pagina.path("pagina").asInt());
+        JsonNode registros = pagina.path("registros");
+        JsonNode paga = null, cancelada = null;
+        for (JsonNode registro : registros) {
+            if (registro.path("vendaId").asLong() == vendaId) paga = registro;
+            if (registro.path("vendaId").asLong() == novaVenda) cancelada = registro;
+        }
+        assertNotNull(paga); assertNotNull(cancelada);
+        assertEquals("FECHADA", paga.path("status").asText());
+        assertEquals("FINALIZADA", paga.path("statusVenda").asText());
+        assertBig("15", paga.path("valorTotal").decimalValue());
+        assertEquals(caixa.getRu(), paga.path("abertaPor").asLong());
+        assertEquals(caixa.getRu(), paga.path("finalizadaPor").asLong());
+        assertEquals("CANCELADA", cancelada.path("status").asText());
+        for (JsonNode registro : json(assertOk(get(historico + "&status=FECHADA", gerente))).path("registros"))
+            assertEquals("FECHADA", registro.path("status").asText());
+        assertTrue(get(historico + "&status=ABERTA", gerente).getStatusCode().is4xxClientError());
+        assertTrue(get(historico + "&pagina=-1", gerente).getStatusCode().is4xxClientError());
+        assertTrue(get(historico + "&inicio=2020-01-01&fim=2020-02-02", gerente).getStatusCode().is4xxClientError());
     }
 
     @Test

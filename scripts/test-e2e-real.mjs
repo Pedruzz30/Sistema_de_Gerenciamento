@@ -1747,6 +1747,14 @@ try {
     await dono.click('#btn-cancelar-comanda-vazia');
     await esperarTexto(dono,'#alert-comandas','Cartão liberado');
     assert.equal(await dono.locator('[data-comanda="99"]').count(),0);
+    await dono.fill('#comandas-hist-numero','99');
+    await dono.selectOption('#comandas-hist-status','CANCELADA');
+    await dono.locator('#comandas-historico-form button[type="submit"]').click();
+    await esperarTexto(dono,'#comandas-hist-resultados','Comanda 99');
+    await esperarTexto(dono,'#comandas-hist-resultados','Cancelada');
+    await esperarTexto(dono,'#comandas-hist-resultados','Venda #');
+    assert.equal(await dono.locator('#comandas-hist-resultados tbody tr').count(),1);
+    assert.equal(await dono.locator('#comandas-hist-paginacao').isVisible(),false);
     await dono.locator('.comanda-cartao', { hasText: 'Comanda 9' }).click();
     await esperarTexto(dono, '#comandas-detalhe-titulo', 'Comanda 9');
     assert.equal(await dono.locator('#btn-cancelar-comanda-vazia').isVisible(),false);
