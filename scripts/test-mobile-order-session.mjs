@@ -7,7 +7,7 @@ const localStorage={get length(){return storage.size;},key:i=>[...storage.keys()
 let responder;
 const window={localStorage,scrollTo(){}};
 const fonte=js.slice(0,js.indexOf('// ── Ligações'))+String.raw`
-window.test={trocarSessao,restaurarPedidoPendente,api,lancar,estado:()=>({atendente,tentativaPedido,comanda,enviandoPedido})};
+window.test={trocarSessao,restaurarPedidoPendente,api,lancar,sair,mostrarTela,estado:()=>({atendente,tentativaPedido,comanda,enviandoPedido})};
 })();`;
 new Function('window','document','fetch','setTimeout','clearTimeout',fonte)(window,document,(...a)=>responder(...a),()=>0,()=>{});
 const a={ru:1,nome:'A'},b={ru:2,nome:'B'},ref={ru:1,numero:7,chave:'mobile-a',vendaEsperada:0,quantos:1};
@@ -42,4 +42,21 @@ assert.ok(storage.has(chave));
 t.trocarSessao(b);
 assert.equal(t.restaurarPedidoPendente(),false);
 assert.ok(storage.has(chave));
-console.log('PASS mobile: A -> B -> A, resposta atrasada, expiração e preservação do recibo.');
+// A pending logout must hide all order data and never reveal the login screen
+// before the server confirms revocation. Retry must remain available on failure.
+t.mostrarTela('comandas');
+let confirmarSaida;
+responder=url=>url.includes('/logout')?new Promise(r=>confirmarSaida=r):Promise.resolve({ok:true,status:200,json:async()=>[]});
+const saida=t.sair();
+assert.equal(nodes.get('tela-comandas').hidden,true);
+assert.equal(nodes.get('tela-entrar').hidden,true);
+assert.equal(nodes.get('tela-saindo').hidden,false);
+confirmarSaida({ok:false,status:503});
+await saida;
+assert.equal(nodes.get('tela-entrar').hidden,true);
+assert.equal(nodes.get('btn-repetir-saida').hidden,false);
+responder=async url=>url.includes('/logout')?{ok:true,status:204}:{ok:true,status:200,json:async()=>[]};
+await t.sair();
+assert.equal(nodes.get('tela-saindo').hidden,true);
+assert.equal(nodes.get('tela-entrar').hidden,false);
+console.log('PASS mobile: session isolation, delayed responses, receipt preservation, confirmed logout and retry.');

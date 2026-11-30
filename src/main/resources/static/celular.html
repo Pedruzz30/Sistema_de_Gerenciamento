@@ -54,6 +54,13 @@
   </details>
 </main>
 
+<!-- Logout: só libera novo login após confirmação do servidor. -->
+<main class="tela" id="tela-saindo" hidden>
+  <h1>Encerrando sessão</h1>
+  <p class="nota">Aguarde a confirmação do servidor antes de entrar com outro operador.</p>
+  <button type="button" class="botao botao--largo" id="btn-repetir-saida" hidden>Tentar sair novamente</button>
+</main>
+
 <!-- Comandas abertas -->
 <main class="tela" id="tela-comandas" hidden>
   <form class="abrir" id="abrir-form">
