@@ -120,6 +120,10 @@
               <button type="button" class="btn btn-secondary btn-sm" id="comandas-copiar"><span class="comandas-detail-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span>Copiar resumo</button>
               <button type="button" class="btn btn-secondary btn-sm" id="comandas-imprimir"><span class="comandas-detail-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><rect x="7" y="14" width="10" height="7" rx="1"/></svg></span>Imprimir conferência</button>
             </div>
+            <div class="comandas-detail-tools comandas-operational-tools">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-lancar-comanda" onclick="cobrarComanda()">Lançar itens no PDV</button>
+              <button type="button" class="btn btn-secondary btn-sm comandas-action-danger" id="btn-cancelar-comanda-vazia" onclick="cancelarComandaVaziaCentral()" hidden>Cancelar comanda vazia</button>
+            </div>
             <p class="inline-note comandas-pdv-note"><span class="comandas-detail-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7h.01"/></svg></span><span>Lançamentos, transferências, divisão da conta e retiradas autorizadas são feitos no PDV.</span></p>
             <p class="comandas-print-only">Conferência de consumo · documento não fiscal · não comprova pagamento.</p>
             <form class="comandas-detalhe__nome" id="comandas-nome-form">
@@ -166,12 +170,27 @@
         <input class="input" type="text" id="nova-comanda-cliente" maxlength="60" autocomplete="off" placeholder="Ex.: João, Carla da mesa 3">
         <p class="inline-note">Aparece junto do número nas telas, no celular e no papel da cozinha.</p>
       </div>
+      <div class="field form-group" id="nova-comanda-caixa-wrap" hidden>
+        <label for="nova-comanda-caixa">Destino do atendimento</label>
+        <select class="input" id="nova-comanda-caixa"></select>
+      </div>
       <p class="inline-note" id="nova-comanda-explica"></p>
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" type="button" onclick="fecharNovaComanda()">Cancelar</button>
       <button class="btn btn-primary" type="button" id="btn-criar-comanda" onclick="criarComanda()">Abrir comanda</button>
     </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-comandas-caixa" onclick="if(event.target.id==='modal-comandas-caixa') fecharEscolhaCaixa()">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="comandas-caixa-titulo">
+    <div class="modal-header"><h3 class="modal-title" id="comandas-caixa-titulo">Selecionar caixa</h3><button type="button" class="modal-close" aria-label="Fechar janela" onclick="fecharEscolhaCaixa()">✕</button></div>
+    <div class="modal-body"><p class="inline-note" id="comandas-caixa-contexto"></p>
+      <div class="field form-group"><label for="comandas-caixa-select">Caixa aberto</label><select class="input" id="comandas-caixa-select"></select></div>
+      <p class="inline-note">A operação será realizada no PDV do caixa selecionado. Nenhum pagamento é registrado aqui.</p>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-secondary" onclick="fecharEscolhaCaixa()">Cancelar</button><button type="button" class="btn btn-primary" id="btn-confirmar-caixa-comanda" onclick="confirmarEscolhaCaixa()">Abrir PDV</button></div>
   </div>
 </div>
 

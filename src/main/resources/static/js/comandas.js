@@ -17,6 +17,9 @@ const TAMANHO_PAGINA = 24;
 let listaVersao = 0;
 let detalheAtual = null;
 let nomeEditado = false; // quem está digitando o nome não perde o texto na atualização automática
+let escolhaCaixa = null;
+let consultandoCaixas = false;
+let cancelandoVenda = null;
 
 // Apoio próprio: esta tela não carrega o caixas.js, onde ficam os do caixa.
 const escapeHtml = texto => String(texto ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -58,7 +61,9 @@ function tempoAberta(abertaEm) {
 async function stockOSMount_comandas() {
   if (typeof paginaAtual === 'function' && paginaAtual() !== 'comandas') return;
   await carregarComandas();
-  if (!atualizador) atualizador = setInterval(() => { if (!document.hidden) carregarComandas(); }, 10000);
+  if (!atualizador && document.getElementById('comandas-grade')) atualizador = setInterval(() => {
+    if (!document.hidden && document.getElementById('comandas-grade')) carregarComandas();
+  }, 10000);
 }
 
 function estadoLista(estado, mensagem) {
@@ -117,10 +122,11 @@ const metricIcon = name => {
 };
 function renderResumo() {
   const total = comandas.reduce((soma, c) => soma + Number(c.total || 0), 0);
+  const vazias = comandas.filter(c => Number(c.itens) === 0).length;
   const itens = comandas.reduce((soma, c) => soma + Number(c.itens || 0), 0);
   const maisAntiga = comandas.reduce((antiga, c) => (!antiga || new Date(c.abertaEm) < new Date(antiga.abertaEm) ? c : antiga), null);
   document.getElementById('comandas-resumo').innerHTML = [
-    { icon: 'ticket', label: 'Abertas', value: comandas.length, sub: comandas.length === 1 ? 'mesa consumindo agora' : 'mesas consumindo agora' },
+    { icon: 'ticket', label: 'Abertas', value: comandas.length, sub: (comandas.length - vazias) + ' com consumo · ' + vazias + ' vazias' },
     { icon: 'wallet', label: 'Em aberto', value: moeda(total), sub: 'a receber quando pagarem' },
     { icon: 'box', label: 'Itens lançados', value: quantidade(itens), sub: 'em todas as comandas abertas' },
     { icon: 'clock', label: 'Mais antiga', value: maisAntiga ? `Comanda ${maisAntiga.numero}` : '—', sub: maisAntiga ? (maisAntiga.cliente ? maisAntiga.cliente + ' · ' : '') + 'aberta ' + tempoAberta(maisAntiga.abertaEm) : 'nenhuma aberta' }
@@ -170,11 +176,12 @@ function renderGrade() {
   const grade = document.getElementById('comandas-grade');
   const focoAnterior = grade.contains(document.activeElement) ? document.activeElement.dataset.comanda : null;
   const agora = Date.now();
-  for (const el of document.querySelectorAll('[data-comandas-count]')) {
-    el.textContent = comandas.filter(c => atendeFiltro(c, el.dataset.comandasCount, agora)).length;
-  }
   const termo = semAcento(busca.trim());
-  const resultados = comandas.filter(c => atendeFiltro(c, filtro, agora) && atendeBusca(c, termo)).sort(compararComandas);
+  const buscadas = comandas.filter(c => atendeBusca(c, termo));
+  for (const el of document.querySelectorAll('[data-comandas-count]')) {
+    el.textContent = buscadas.filter(c => atendeFiltro(c, el.dataset.comandasCount, agora)).length;
+  }
+  const resultados = buscadas.filter(c => atendeFiltro(c, filtro, agora)).sort(compararComandas);
   const totalPaginas = Math.max(1, Math.ceil(resultados.length / TAMANHO_PAGINA));
   pagina = Math.min(Math.max(pagina,1),totalPaginas);
   const inicio = (pagina-1)*TAMANHO_PAGINA;
@@ -243,7 +250,14 @@ function mostrarDetalhe(detalhe) {
   }
   detalheAtual = detalhe;
   detalheConfirmado = detalhe ? Number(detalhe.numero) : null;
-  document.getElementById('btn-cobrar-comanda').disabled = !detalhe || detalheConfirmado !== selecionada;
+  const invalido = !detalhe || detalheConfirmado !== selecionada || Number(detalhe?.vendaId) !== vendaSelecionada;
+  document.getElementById('btn-cobrar-comanda').disabled = invalido || consultandoCaixas || cancelandoVenda !== null;
+  const lancar = document.getElementById('btn-lancar-comanda');
+  lancar.hidden = !detalhe || Number(detalhe.itens) === 0;
+  lancar.disabled = invalido || consultandoCaixas || cancelandoVenda !== null;
+  const cancelar = document.getElementById('btn-cancelar-comanda-vazia');
+  cancelar.hidden = !detalhe || Number(detalhe.itens) !== 0;
+  cancelar.disabled = invalido || consultandoCaixas || cancelandoVenda !== null;
   document.getElementById('comandas-detalhe-vazio').hidden = !!detalhe;
   document.getElementById('comandas-detalhe-conteudo').hidden = !detalhe;
   if (!detalhe) return;
@@ -251,7 +265,7 @@ function mostrarDetalhe(detalhe) {
   const status = document.querySelector('#comandas-detalhe-conteudo .comanda-cartao__status');
   status.dataset.kind = Number(detalhe.itens) === 0 ? 'empty' : 'active';
   status.textContent = Number(detalhe.itens) === 0 ? 'Vazia' : 'Aberta';
-  document.getElementById('comandas-acao-pdv').textContent = Number(detalhe.itens) === 0 ? 'Lançar no caixa' : 'Cobrar no caixa';
+  document.getElementById('comandas-acao-pdv').textContent = Number(detalhe.itens) === 0 ? 'Lançar no caixa' : 'Cobrar ' + moeda(detalhe.total) + ' no caixa';
   document.getElementById('comandas-detalhe-cliente').textContent = detalhe.cliente || 'Sem nome';
   const campoNome = document.getElementById('comandas-nome-input');
   if (!nomeEditado && document.activeElement !== campoNome) campoNome.value = detalhe.cliente || '';
@@ -314,6 +328,24 @@ async function salvarNomeComanda() {
 
 let caixaAbertoNovaComanda = null;
 
+async function consultarCaixasAbertos() {
+  const resp = await fetch('/api/caixas');
+  if (!resp.ok) throw Error(await lerErro(resp, 'Não foi possível consultar os caixas.'));
+  const dados = await resp.json();
+  if (!Array.isArray(dados)) throw Error('Lista de caixas inválida.');
+  return dados.filter(c => c.status === 'ABERTO' && Number.isSafeInteger(Number(c.numeroCaixa)) && Number(c.numeroCaixa) > 0)
+    .sort((a,b)=>Number(a.numeroCaixa)-Number(b.numeroCaixa));
+}
+function opcoesCaixa(abertos) {
+  return abertos.map(c => '<option value="' + Number(c.numeroCaixa) + '">Caixa ' + Number(c.numeroCaixa) + (c.nomeOperador ? ' · ' + escapeHtml(c.nomeOperador) : '') + '</option>').join('');
+}
+function atualizarDestinoNovaComanda() {
+  caixaAbertoNovaComanda = Number(document.getElementById('nova-comanda-caixa').value) || null;
+  document.getElementById('nova-comanda-explica').textContent = caixaAbertoNovaComanda
+    ? 'Abre o PDV no Caixa ' + caixaAbertoNovaComanda + ' já com a comanda, para bipar o que o cliente pedir.'
+    : 'A comanda fica aberta aqui, vazia. Os itens entram pelo celular do atendente ou quando abrirem um caixa.';
+}
+
 async function abrirNovaComanda() {
   limparAlert('alert-nova-comanda');
   const campo = document.getElementById('nova-comanda-numero');
@@ -323,18 +355,20 @@ async function abrirNovaComanda() {
   campo.value = String(livre);
   document.getElementById('nova-comanda-cliente').value = '';
   caixaAbertoNovaComanda = null;
+  const destino = document.getElementById('nova-comanda-caixa');
+  const wrap = document.getElementById('nova-comanda-caixa-wrap');
+  destino.innerHTML = '<option value="">Somente abrir a comanda</option>';
+  wrap.hidden = true;
   try {
-    const resp = await fetch('/api/caixas');
-    if (resp.ok) {
-      const abertos = (await resp.json()).filter(c => c.status === 'ABERTO').sort((a, b) => a.numeroCaixa - b.numeroCaixa);
-      caixaAbertoNovaComanda = abertos.length ? abertos[0].numeroCaixa : null;
-    }
+    const abertos = await consultarCaixasAbertos();
+    destino.innerHTML += opcoesCaixa(abertos);
+    wrap.hidden = !abertos.length;
+    destino.value = abertos.length ? String(abertos[0].numeroCaixa) : '';
+    atualizarDestinoNovaComanda();
+    if (!abertos.length) document.getElementById('nova-comanda-explica').textContent = 'Nenhum caixa aberto: a comanda fica aberta aqui, vazia. Os itens entram pelo celular do atendente ou quando abrirem um caixa.';
   } catch (e) {
-    caixaAbertoNovaComanda = null;
+    document.getElementById('nova-comanda-explica').textContent = 'Não foi possível consultar os caixas. Você pode abrir a comanda sem encaminhar ao PDV.';
   }
-  document.getElementById('nova-comanda-explica').textContent = caixaAbertoNovaComanda
-    ? `Abre o PDV no Caixa ${caixaAbertoNovaComanda} já com a comanda, para bipar o que o cliente pedir.`
-    : 'Nenhum caixa aberto: a comanda fica aberta aqui, vazia. Os itens entram pelo celular do atendente ou quando abrirem um caixa.';
   document.getElementById('modal-nova-comanda').classList.add('open');
   campo.focus();
   campo.select();
@@ -372,7 +406,7 @@ async function criarComanda() {
       throw Error('A abertura não foi confirmada. Atualize a lista antes de tentar novamente.');
     }
     if (caixaAbertoNovaComanda) {
-      window.location.href = `caixas.html?comanda=${numero}&venda=${criada.vendaId}`;
+      window.location.href = `caixas.html?comanda=${numero}&venda=${criada.vendaId}&caixa=${caixaAbertoNovaComanda}`;
       return;
     }
     fecharNovaComanda();
@@ -387,15 +421,81 @@ async function criarComanda() {
 }
 
 document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && document.getElementById('modal-comandas-caixa')?.classList.contains('open')) { fecharEscolhaCaixa(); return; }
   if (!document.getElementById('modal-nova-comanda')?.classList.contains('open')) return;
   if (event.key === 'Enter' && event.target && ['nova-comanda-numero', 'nova-comanda-cliente'].includes(event.target.id)) { event.preventDefault(); criarComanda(); }
   if (event.key === 'Escape') fecharNovaComanda();
 });
 
-// Encaminha a comanda selecionada ao fluxo de cobrança do caixa.
-function cobrarComanda() {
-  if (!selecionada || detalheConfirmado !== selecionada || Number(detalheAtual?.vendaId) !== vendaSelecionada) return;
-  window.location.href = `caixas.html?comanda=${selecionada}&venda=${vendaSelecionada}`;
+// O destino é sempre a venda observada; o operador escolhe o caixa quando há mais de um.
+function selecaoConfirmada(numero, venda) {
+  return numero === selecionada && detalheConfirmado === numero && venda === vendaSelecionada &&
+    Number(detalheAtual?.vendaId) === venda;
+}
+function encaminharPDV(numero, venda, caixa) {
+  if (!selecaoConfirmada(numero, venda) || !Number.isSafeInteger(caixa) || caixa <= 0) {
+    mostrarAlert('alert-comandas', 'O atendimento mudou. Selecione novamente.', 'error');
+    return;
+  }
+  window.location.href = 'caixas.html?comanda=' + numero + '&venda=' + venda + '&caixa=' + caixa;
+}
+async function cobrarComanda() {
+  if (!selecionada || !selecaoConfirmada(selecionada, vendaSelecionada) || consultandoCaixas || cancelandoVenda !== null) return;
+  const numero = selecionada, venda = vendaSelecionada;
+  consultandoCaixas = true;
+  mostrarDetalhe(detalheAtual);
+  try {
+    const abertos = await consultarCaixasAbertos();
+    if (!selecaoConfirmada(numero, venda)) return;
+    if (!abertos.length) {
+      mostrarAlert('alert-comandas', 'Nenhum caixa aberto. Abra um caixa antes de continuar.', 'error');
+      return;
+    }
+    if (abertos.length === 1) { encaminharPDV(numero, venda, Number(abertos[0].numeroCaixa)); return; }
+    escolhaCaixa = {numero, venda, caixas:abertos.map(c=>Number(c.numeroCaixa))};
+    document.getElementById('comandas-caixa-contexto').textContent = 'Comanda ' + numero + ' · ' + (detalheAtual.cliente || 'Sem nome') + ' · ' + moeda(detalheAtual.total);
+    const select = document.getElementById('comandas-caixa-select');
+    select.innerHTML = opcoesCaixa(abertos);
+    document.getElementById('modal-comandas-caixa').classList.add('open');
+    select.focus();
+  } catch (e) { mostrarAlert('alert-comandas', e.message, 'error'); }
+  finally {
+    consultandoCaixas = false;
+    if (document.getElementById('comandas-grade')) mostrarDetalhe(detalheAtual);
+  }
+}
+function fecharEscolhaCaixa() {
+  escolhaCaixa = null;
+  document.getElementById('modal-comandas-caixa')?.classList.remove('open');
+}
+function confirmarEscolhaCaixa() {
+  if (!escolhaCaixa) return;
+  const {numero,venda,caixas} = escolhaCaixa;
+  const caixa = Number(document.getElementById('comandas-caixa-select').value);
+  if (!caixas.includes(caixa)) return;
+  fecharEscolhaCaixa();
+  encaminharPDV(numero,venda,caixa);
+}
+async function cancelarComandaVaziaCentral() {
+  if (!selecionada || !selecaoConfirmada(selecionada, vendaSelecionada) || Number(detalheAtual.itens) !== 0 ||
+      cancelandoVenda !== null || consultandoCaixas) return;
+  const numero=selecionada, venda=vendaSelecionada;
+  if (!window.confirm('Cancelar a comanda ' + numero + ' vazia e liberar o cartão?')) return;
+  cancelandoVenda = venda;
+  mostrarDetalhe(detalheAtual);
+  try {
+    const resp = await fetch('/api/comandas/' + numero + '?vendaEsperada=' + venda, {method:'DELETE'});
+    if (!resp.ok) throw Error(await lerErro(resp, 'Não foi possível cancelar a comanda.'));
+    if (selecaoConfirmada(numero,venda)) {
+      selecionada=null; vendaSelecionada=null; detalheVersao++; nomeEditado=false; mostrarDetalhe(null);
+    }
+    await carregarComandas();
+    mostrarAlert('alert-comandas', 'Comanda ' + numero + ' cancelada. Cartão liberado.', 'success');
+  } catch (e) { mostrarAlert('alert-comandas', e.message, 'error'); }
+  finally {
+    cancelandoVenda=null;
+    if (document.getElementById('comandas-grade')) mostrarDetalhe(detalheAtual);
+  }
 }
 
 document.addEventListener('input', event => {
@@ -419,6 +519,7 @@ function resumoParaCopiar(d) {
 }
 document.addEventListener('change', event => {
   if (event.target.id === 'comandas-ordenacao') { ordem = event.target.value; pagina = 1; renderGrade(); }
+  if (event.target.id === 'nova-comanda-caixa') atualizarDestinoNovaComanda();
 });
 document.addEventListener('click', async event => {
   const controle = event.target.closest?.('[data-comandas-filter],[data-comandas-view],#comandas-limpar,#comandas-anterior,#comandas-proxima,#comandas-copiar,#comandas-imprimir');
@@ -451,8 +552,12 @@ document.addEventListener('click', async event => {
 window.StockOSPages = window.StockOSPages || {};
 window.StockOSPages.comandas = {
   mount: stockOSMount_comandas,
+  deactivate() {
+    if (atualizador) clearInterval(atualizador);
+    atualizador=null; listaVersao++; detalheVersao++; fecharEscolhaCaixa();
+  },
   activate() {
-    Object.assign(window, { carregarComandas, cobrarComanda, selecionarComanda, abrirNovaComanda, fecharNovaComanda, criarComanda });
+    Object.assign(window, { carregarComandas, cobrarComanda, selecionarComanda, abrirNovaComanda, fecharNovaComanda, criarComanda, cancelarComandaVaziaCentral, fecharEscolhaCaixa, confirmarEscolhaCaixa });
   }
 };
 if (/^\/comandas(?:\.html)?\/?$/.test(location.pathname)) {

@@ -1734,8 +1734,22 @@ try {
     await esperarTexto(dono, '#alert-comandas', 'Ana Paula Lima');
     await esperarTexto(dono, '#comandas-detalhe-cliente', 'Ana Paula Lima');
     await esperarTexto(dono, '#comandas-detalhe-linhas', 'Nada lançado ainda');
+    assert.equal(await dono.locator('#btn-cancelar-comanda-vazia').isVisible(),true);
+    // Cancela outra comanda vazia sem interferir na Ana Paula ou nos totais.
+    const extra = await dono.evaluate(async () => (await fetch('/api/comandas/99/abrir', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({vendaEsperada:0})
+    })).status);
+    assert.ok(extra < 300);
+    await dono.evaluate(()=>carregarComandas());
+    await dono.locator('[data-comanda="99"]').click();
+    await esperarTexto(dono,'#comandas-detalhe-titulo','Comanda 99');
+    dono.once('dialog',dialog=>dialog.accept());
+    await dono.click('#btn-cancelar-comanda-vazia');
+    await esperarTexto(dono,'#alert-comandas','Cartão liberado');
+    assert.equal(await dono.locator('[data-comanda="99"]').count(),0);
     await dono.locator('.comanda-cartao', { hasText: 'Comanda 9' }).click();
     await esperarTexto(dono, '#comandas-detalhe-titulo', 'Comanda 9');
+    assert.equal(await dono.locator('#btn-cancelar-comanda-vazia').isVisible(),false);
     // Com o caixa 3 aberto, "Cobrar no caixa" abre o PDV já na comanda.
     const aberto = await dono.evaluate(async () => (await fetch('/api/caixas/abrir', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ numeroCaixa: 3, saldoInicial: 0 })

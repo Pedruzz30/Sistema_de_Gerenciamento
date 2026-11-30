@@ -45,6 +45,7 @@ async function cobrarComandaDaTela() {
   if (!params.has('comanda')) return;
   const numero = Number(params.get('comanda'));
   const venda = Number(params.get('venda'));
+  const caixaEscolhido = Number(params.get('caixa'));
   history.replaceState(null, '', location.pathname);
   if (!Number.isInteger(numero) || numero < 1 || numero > 9999 || !Number.isSafeInteger(venda) || venda <= 0) {
     showToast('Selecione novamente a comanda na central. O link não identifica um atendimento válido.', 'error');
@@ -55,7 +56,12 @@ async function cobrarComandaDaTela() {
     showToast(`Abra um caixa para cobrar a comanda ${numero}.`, 'error');
     return;
   }
-  await abrirPDV(abertos[0].numeroCaixa);
+  const caixa = caixaEscolhido ? abertos.find(c => Number(c.numeroCaixa) === caixaEscolhido) : abertos[0];
+  if (!caixa) {
+    showToast('O caixa selecionado não está mais aberto. Volte à central e escolha outro.', 'error');
+    return;
+  }
+  await abrirPDV(caixa.numeroCaixa);
   await abrirComandaPDV(numero, '', venda);
 }
 
