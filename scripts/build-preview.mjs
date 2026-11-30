@@ -69,7 +69,7 @@ const previewScriptsFor = page => [
   'preview-scale',
   'preview-beverages',
   'preview-mock',
-  'preview-caixa-completo',
+  ...(page==='login.html' ? [] : ['preview-caixa-completo']),
   ...(page==='notas.html' ? ['preview-notes'] : []),
   ...(page==='caixas.html' ? ['preview-pdv'] : []),
   ...(page==='cardapio.html' ? ['preview-cardapio'] : []),
