@@ -378,6 +378,11 @@
       return detalheComanda(c);
     }
     if ((m = caminho.match(/^\/api\/comandas\/(\d+)\/abrir$/))) {
+      const atual = comandaAberta(m[1]);
+      const esperada = corpo.vendaEsperada;
+      if (esperada != null && (esperada === 0 ? !!atual : !atual || atual.vendaId !== Number(esperada))) {
+        throw erro(409, 'O cartão pertence a outro atendimento. Confira novamente.', 'COMANDA_ALTERADA');
+      }
       const c = abrirOuRetomar(Number(m[1]), corpo.cliente);
       return { numero: c.numero, vendaId: c.vendaId, status: 'ABERTA', abertaEm: c.abertaEm, cliente: c.cliente || null };
     }

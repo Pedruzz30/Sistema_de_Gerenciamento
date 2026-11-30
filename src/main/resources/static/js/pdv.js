@@ -2849,11 +2849,15 @@ function nomeComandaPDV(comanda) {
   return `Comanda ${comanda.numero}${comanda.cliente ? ' · ' + comanda.cliente : ''}`;
 }
 
-async function abrirComandaPDV(numero, cliente = '') {
+async function abrirComandaPDV(numero, cliente = '', vendaEsperada = null) {
   limparAlert('alert-pdv');
   if (operacaoPendentePDV()) return false;
   const nome = String(cliente || '').trim();
   if (pdvComandaAtual && pdvComandaAtual.numero === numero) {
+    if (vendaEsperada != null && Number(pdvVendaAtual?.id) !== Number(vendaEsperada)) {
+      mostrarAlert('alert-pdv', 'O cartão pertence a outro atendimento. Guarde a comanda atual e confira novamente.', 'error');
+      return false;
+    }
     if (!nome) {
       mostrarAlert('alert-pdv', `A comanda ${numero} já está aberta aqui.`, 'info');
       return true;
@@ -2887,7 +2891,7 @@ async function abrirComandaPDV(numero, cliente = '') {
   const resp = await fetch(`/api/comandas/${numero}/abrir`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ cliente: nome })
+    body: JSON.stringify({ cliente: nome, vendaEsperada })
   });
   if (!resp.ok) {
     mostrarAlert('alert-pdv', await safeReadErrorMessage(resp, 'Não foi possível abrir a comanda.'), 'error');
@@ -2895,12 +2899,22 @@ async function abrirComandaPDV(numero, cliente = '') {
     return false;
   }
   const comanda = await resp.json();
+  if (Number(comanda.numero) !== numero || !Number.isSafeInteger(Number(comanda.vendaId)) || Number(comanda.vendaId) <= 0 ||
+      (vendaEsperada > 0 && Number(comanda.vendaId) !== Number(vendaEsperada))) {
+    mostrarAlert('alert-pdv', 'O servidor não confirmou o atendimento selecionado. Confira novamente.', 'error');
+    return false;
+  }
   const respVenda = await fetch(`/api/vendas/${comanda.vendaId}`);
   if (!respVenda.ok) {
     mostrarAlert('alert-pdv', await safeReadErrorMessage(respVenda, 'Não foi possível carregar a comanda.'), 'error');
     return false;
   }
-  pdvVendaAtual = await respVenda.json();
+  const venda = await respVenda.json();
+  if (Number(venda.id) !== Number(comanda.vendaId) || venda.status !== 'RASCUNHO') {
+    mostrarAlert('alert-pdv', 'Este atendimento já foi encerrado. Selecione a comanda novamente.', 'error');
+    return false;
+  }
+  pdvVendaAtual = venda;
   pdvDraftPayloadPorItemVenda = {};
   pdvComandaAtual = { numero, cliente: comanda.cliente || null };
   atualizarComandaPDV();
@@ -2960,7 +2974,7 @@ function renderComandasPDV() {
   lista.innerHTML = visiveis.map(c => {
     const itens = Number(c.itens || 0);
     return `<div class="pdv-comanda-linha">
-        <button type="button" class="pdv-venda-linha" data-comanda-pdv="${c.numero}">
+        <button type="button" class="pdv-venda-linha" data-comanda-pdv="${c.numero}" data-venda-esperada="${c.vendaId}">
           <span class="pdv-venda-linha__hora">${escapeHtml(horaPDV(c.abertaEm))}</span>
           <span>Comanda ${c.numero} · ${itens} ${itens === 1 ? 'item' : 'itens'}${c.cliente ? `<span class="pdv-comanda-cliente">${escapeHtml(c.cliente)}</span>` : ''}</span>
           <strong>${formatarMoedaPDV(c.total)}</strong>
@@ -2970,7 +2984,7 @@ function renderComandasPDV() {
   }).join('');
   lista.querySelectorAll('[data-comanda-pdv]').forEach(botao => botao.addEventListener('click', async () => {
     const cliente = document.getElementById('pdv-comanda-cliente').value;
-    if (await abrirComandaPDV(Number(botao.dataset.comandaPdv), cliente)) fecharComandasPDV();
+    if (await abrirComandaPDV(Number(botao.dataset.comandaPdv), cliente, Number(botao.dataset.vendaEsperada))) fecharComandasPDV();
   }));
   lista.querySelectorAll('[data-excluir-comanda]').forEach(botao => botao.addEventListener('click', async () => {
     const resp = await fetch(`/api/comandas/${botao.dataset.excluirComanda}?vendaEsperada=${botao.dataset.vendaEsperada}`, { method: 'DELETE' });
@@ -3005,6 +3019,7 @@ async function abrirComandaDigitadaPDV() {
   const texto = document.getElementById('pdv-comanda-numero').value.trim();
   const cliente = document.getElementById('pdv-comanda-cliente').value;
   let numero = /^\d{1,4}$/.test(texto) ? Number(texto) : numeroComandaPDV(texto);
+  let vendaEsperada = null;
   const termo = buscaPorNomePDV(texto);
   if (!numero && termo) {
     const achadas = pdvComandasAbertas.filter(c => semAcentoPDV(c.cliente).includes(termo));
@@ -3015,12 +3030,13 @@ async function abrirComandaDigitadaPDV() {
       return;
     }
     numero = achadas[0].numero;
+    vendaEsperada = achadas[0].vendaId;
   }
   if (!numero) {
     mostrarAlert('alert-pdv-comandas', 'Digite o número da comanda (1 a 9999) ou o nome do cliente.', 'error');
     return;
   }
-  if (await abrirComandaPDV(numero, cliente)) fecharComandasPDV();
+  if (await abrirComandaPDV(numero, cliente, vendaEsperada)) fecharComandasPDV();
   else mostrarAlert('alert-pdv-comandas', document.getElementById('alert-pdv').textContent, 'error');
 }
 

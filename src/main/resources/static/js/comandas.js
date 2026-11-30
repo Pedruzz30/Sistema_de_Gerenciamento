@@ -4,6 +4,7 @@
 
 let comandas = [];
 let selecionada = null;
+let vendaSelecionada = null;
 let detalheConfirmado = null;
 let detalheVersao = 0;
 let atualizador = null;
@@ -80,9 +81,14 @@ async function carregarComandas() {
     limparAlert('alert-comandas');
     renderResumo();
     renderGrade();
-    if (selecionada && !comandas.some(c => c.numero === selecionada)) {
+    if (selecionada && !comandas.some(c => c.numero === selecionada && Number(c.vendaId) === vendaSelecionada)) {
       selecionada = null;
+      vendaSelecionada = null;
+      detalheVersao++;
+      nomeEditado = false;
       mostrarDetalhe(null);
+      renderGrade();
+      mostrarAlert('alert-comandas', 'O atendimento selecionado foi encerrado ou o cartão foi reutilizado. Selecione novamente.', 'info');
     } else if (selecionada) {
       await carregarDetalhe(selecionada);
     }
@@ -188,7 +194,7 @@ function renderGrade() {
     return;
   }
   grade.innerHTML = visiveis.map(c => `
-    <button type="button" class="comanda-cartao${c.numero === selecionada ? ' comanda-cartao--ativa' : ''}" data-comanda="${c.numero}" aria-pressed="${c.numero === selecionada}">
+    <button type="button" class="comanda-cartao${c.numero === selecionada ? ' comanda-cartao--ativa' : ''}" data-comanda="${c.numero}" data-venda="${Number(c.vendaId)}" aria-pressed="${c.numero === selecionada}">
       <span class="comanda-cartao__top"><span class="comanda-cartao__numero"><span class="comanda-card-icon" aria-hidden="true">${metricIcon('receipt')}</span>Comanda ${c.numero}</span><span class="comanda-cartao__status" data-kind="${Number(c.itens) === 0 ? 'empty' : 'active'}">${Number(c.itens) === 0 ? 'Vazia' : 'Aberta'}</span></span>
       <span class="comanda-cartao__cliente">${c.cliente ? escapeHtml(c.cliente) : 'Sem nome'}</span>
       <span class="comanda-cartao__balance"><span class="comanda-balance-icon" aria-hidden="true">${metricIcon('coins')}</span><span class="comanda-balance-copy"><span>Consumo</span><strong class="comanda-cartao__total">${moeda(c.total)}</strong></span></span>
@@ -211,7 +217,17 @@ async function carregarDetalhe(numero) {
       return;
     }
     const detalhe = await resp.json();
-    if (numero === selecionada && versao === detalheVersao) mostrarDetalhe(detalhe);
+    if (numero !== selecionada || versao !== detalheVersao) return;
+    if (Number(detalhe.vendaId) !== vendaSelecionada) {
+      selecionada = null;
+      vendaSelecionada = null;
+      nomeEditado = false;
+      mostrarDetalhe(null);
+      renderGrade();
+      mostrarAlert('alert-comandas', 'O cartão foi reutilizado. Selecione novamente antes de continuar.', 'error');
+      return;
+    }
+    mostrarDetalhe(detalhe);
   } catch (error) {
     if (numero !== selecionada || versao !== detalheVersao) return;
     mostrarDetalhe(null);
@@ -249,12 +265,15 @@ function mostrarDetalhe(detalhe) {
     : '<li class="inline-note">Nada lançado ainda.</li>';
 }
 
-async function selecionarComanda(numero, mostrarNoMobile = false) {
-  if (numero !== selecionada) {
+async function selecionarComanda(numero, mostrarNoMobile = false, vendaEsperada = null) {
+  const venda = Number(vendaEsperada ?? comandas.find(c => c.numero === numero)?.vendaId);
+  if (!Number.isSafeInteger(venda) || venda <= 0) return;
+  if (numero !== selecionada || venda !== vendaSelecionada) {
     nomeEditado = false;
     mostrarDetalhe(null);
   }
   selecionada = numero;
+  vendaSelecionada = venda;
   renderGrade();
   await carregarDetalhe(numero);
   if (mostrarNoMobile && numero === selecionada && document.querySelector('.app.stockos-shell-v2') && window.innerWidth <= 1150 && !document.getElementById('comandas-detalhe-conteudo').hidden) {
@@ -345,16 +364,20 @@ async function criarComanda() {
     const resp = await fetch(`/api/comandas/${numero}/abrir`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cliente })
+      body: JSON.stringify({ cliente, vendaEsperada: 0 })
     });
     if (!resp.ok) throw new Error(await lerErro(resp, 'Não foi possível abrir a comanda.'));
+    const criada = await resp.json();
+    if (Number(criada.numero) !== numero || !Number.isSafeInteger(Number(criada.vendaId)) || Number(criada.vendaId) <= 0) {
+      throw Error('A abertura não foi confirmada. Atualize a lista antes de tentar novamente.');
+    }
     if (caixaAbertoNovaComanda) {
-      window.location.href = `caixas.html?comanda=${numero}`;
+      window.location.href = `caixas.html?comanda=${numero}&venda=${criada.vendaId}`;
       return;
     }
     fecharNovaComanda();
     await carregarComandas();
-    await selecionarComanda(numero);
+    await selecionarComanda(numero, false, criada.vendaId);
     mostrarAlert('alert-comandas', `Comanda ${numero} aberta. Para lançar, use o celular do atendente ou abra um caixa.`, 'success');
   } catch (error) {
     mostrarAlert('alert-nova-comanda', error.message, 'error');
@@ -371,8 +394,8 @@ document.addEventListener('keydown', event => {
 
 // Encaminha a comanda selecionada ao fluxo de cobrança do caixa.
 function cobrarComanda() {
-  if (!selecionada || detalheConfirmado !== selecionada) return;
-  window.location.href = `caixas.html?comanda=${selecionada}`;
+  if (!selecionada || detalheConfirmado !== selecionada || Number(detalheAtual?.vendaId) !== vendaSelecionada) return;
+  window.location.href = `caixas.html?comanda=${selecionada}&venda=${vendaSelecionada}`;
 }
 
 document.addEventListener('input', event => {
@@ -422,7 +445,7 @@ document.addEventListener('click', async event => {
     sincronizarControles(); renderGrade(); return;
   }
   const cartao = event.target.closest && event.target.closest('[data-comanda]');
-  if (cartao && document.getElementById('comandas-grade')?.contains(cartao)) selecionarComanda(Number(cartao.dataset.comanda), true);
+  if (cartao && document.getElementById('comandas-grade')?.contains(cartao)) selecionarComanda(Number(cartao.dataset.comanda), true, Number(cartao.dataset.venda));
 });
 
 window.StockOSPages = window.StockOSPages || {};

@@ -108,7 +108,8 @@ public class ComandaController {
     public ResponseEntity<ComandaResponse> abrir(@PathVariable int numero,
                                                  @org.springframework.web.bind.annotation.RequestBody(required = false) ClienteRequest request,
                                                  @RequestHeader(value = "X-User-RU", required = false) String ruHeader) {
-        Comanda comanda = comandaService.abrirOuRetomar(operador(ruHeader), numero, request == null ? null : request.cliente());
+        Comanda comanda = comandaService.abrirOuRetomar(operador(ruHeader), numero, request == null ? null : request.cliente(),
+                request == null ? null : request.vendaEsperada());
         return ResponseEntity.ok(ComandaResponse.from(comanda));
     }
 

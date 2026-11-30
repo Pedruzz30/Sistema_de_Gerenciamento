@@ -187,7 +187,7 @@ async function carregarComandas() {
     $('comandas-lista').innerHTML = lista.length ? lista.map(c => {
       const minutos = Math.max(0, Math.round((agora - new Date(c.abertaEm).getTime()) / 60000));
       const tempo = minutos < 60 ? `${minutos} min` : `${Math.floor(minutos / 60)} h ${minutos % 60} min`;
-      return `<button type="button" class="comanda-card" data-numero="${c.numero}">
+      return `<button type="button" class="comanda-card" data-numero="${c.numero}" data-venda="${c.vendaId}">
         <span>Comanda ${c.numero}</span>${c.cliente ? `<em>${escapeHtml(c.cliente)}</em>` : ''}<strong>${moeda(c.total)}</strong><small>${qtdTexto(c.itens)} itens · há ${tempo}</small></button>`;
     }).join('') : '<p class="nota">Nenhuma comanda aberta.</p>';
   } catch (erro) {
@@ -212,7 +212,7 @@ function numeroDoCartao(codigo) {
 }
 
 // Abre ou consulta a comanda identificada pelo número informado.
-async function abrirComanda(numero) {
+async function abrirComanda(numero, vendaEsperada = null) {
   if (!atendente || saindo) return;
   if (tentativaPedido || enviandoPedido) { aviso('Confira o pedido pendente antes de abrir outra comanda.', 'erro'); return; }
   if (!numero) {
@@ -220,8 +220,19 @@ async function abrirComanda(numero) {
     return;
   }
   try {
-    comanda = await api(`/api/comandas/${numero}`);
+    const atual = await api(`/api/comandas/${numero}`);
+    if (vendaEsperada != null && Number(atual.vendaId) !== Number(vendaEsperada)) {
+      aviso('O cartão foi reutilizado. Atualize a lista e selecione novamente.', 'erro');
+      await carregarComandas();
+      return;
+    }
+    comanda = atual;
   } catch (erro) {
+    if (vendaEsperada != null && erro.codigo === 'COMANDA_NAO_ENCONTRADA') {
+      aviso('Este atendimento foi encerrado. Selecione novamente.', 'erro');
+      await carregarComandas();
+      return;
+    }
     if (erro.codigo !== 'COMANDA_NAO_ENCONTRADA') {
       if (erro.status !== 401) aviso(erro.message, 'erro');
       return;
@@ -524,7 +535,7 @@ $('btn-ler-cartao').addEventListener('click', lerCartao);
 $('btn-fechar-camera').addEventListener('click', fecharCamera);
 $('comandas-lista').addEventListener('click', event => {
   const card = event.target.closest('.comanda-card');
-  if (card) abrirComanda(Number(card.dataset.numero));
+  if (card) abrirComanda(Number(card.dataset.numero), Number(card.dataset.venda));
 });
 $('btn-voltar').addEventListener('click', voltarComandas);
 $('busca').addEventListener('input', renderResultados);
